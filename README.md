@@ -2,7 +2,7 @@
 
 An interactive 3D page for a proposed study: measure, block by block and from open maps, how much of the
 street ahead a driver can see, and test it against operating speeds and injury crashes on California
-streets. English by default; Persian at `index.html#fa`.
+streets.
 
 It has six parts:
 
@@ -52,7 +52,7 @@ python3 -m http.server 8000
 | `index.html` | The page (HTML, CSS and one module script) |
 | `data/panoramas.json` | The panorama ray table used by the photo check |
 | `vendor/three.module.js`, `vendor/OrbitControls.js` | three.js r170 (MIT, `vendor/THREE-LICENSE.txt`) |
-| `fonts/` | Overpass and Vazirmatn variable fonts (SIL Open Font License, licence files included) |
+| `fonts/` | Overpass variable font (SIL Open Font License, licence files included) |
 
 ## Credits
 
