@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Same sign, different street</title>
+<meta name="claude:search" content="An interactive 3D explainer of a research idea on speed limits and street form. Build a street, change the look-ahead distance and watch 73 rays measure how much of the street ahead a driver can see, then check the measure against Manhattan street photos and crash results, and read a plan for a California study. Ray casting, isovist, forward view, Three.js street scene.">
+<meta name="description" content="Same sign, different street: an interactive explainer of the forward-view measure, its Manhattan evidence and a proposed California study on speed limits.">
+<meta name="author" content="Omid Mansourihanis">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 15 L1 4 A10 10 0 0 1 15 4 Z' fill='%23d8322b'/%3E%3C/svg%3E">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/"}}</script>
+<style>
+/* VOICE  a traffic engineer's field survey: precise, calm, nothing claimed beyond the data
+   IDEA   a speed-zone survey sheet that takes two readings of every street: what the sign says and what the street shows
+   PICTURE a live 3D block with its sign, the driver and 73 rays; the reading stands large beside it
+   COLOUR sign white ground and legend black; signal red for the open view, speed blue for the look-ahead; blockers in violet, green, ochre, grey
+   TYPE   Overpass (from the Highway Gothic lettering of US road signs) for all Latin text; Vazirmatn for Persian
+   LAYOUT title, scene with readings rail, control strip; then one column of sections, each with its figure */
+@font-face{font-family:Overpass;src:url(fonts/overpass-latin-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Overpass;src:url(fonts/overpass-latin-ext-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Vazirmatn;src:url(fonts/Vazirmatn-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16181c);--panel:light-dark(#f4f5f6,#1e2126);--ink:light-dark(#15171a,#ecebe7);--ink2:light-dark(#545a62,#aeb2b8);--rule:light-dark(#dcdfe3,#30343a);--red:light-dark(#d8322b,#dc4136);--blue:light-dark(#1f5fae,#6aa7f0);--violet:light-dark(#6a4ce2,#9887ef);--green:light-dark(#009e73,#19a882);--ochre:light-dark(#c79a00,#bb9a2c);--grey:light-dark(#8a8f98,#8f949c);--focus:light-dark(#1f5fae,#8cbcf5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,'Segoe UI',Arial,sans-serif;overflow-x:clip}
+body[dir=rtl]{font-family:Vazirmatn,Overpass,'Segoe UI',Tahoma,sans-serif;font-size:16.5px;line-height:1.75}
+h1,h2,h3{line-height:1.08;margin:0;text-wrap:balance;font-weight:750;letter-spacing:-.01em}
+body[dir=rtl] h1,body[dir=rtl] h2,body[dir=rtl] h3{letter-spacing:0;line-height:1.35}
+h1{font-size:clamp(34px,4.6vw,52px)}h2{font-size:clamp(26px,3vw,34px)}h3{font-size:19px;font-weight:700}
+p{margin:.5em 0}a{color:var(--blue)}
+.band{padding:clamp(26px,3.6vw,56px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.sub{color:var(--ink2);max-width:68ch;margin:.5em 0 0}.note{font-size:14px;color:var(--ink2);margin:.4em 0}
+.lbl{font-size:14px;color:var(--ink2)}
+.btn{border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:inherit;font-size:15px;line-height:1.2;padding:10px 14px;min-height:44px;border-radius:10px;cursor:pointer}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.fig{position:relative}.fig>svg{position:absolute;inset:0;width:100%;height:100%;direction:ltr;overflow:visible}
+svg text{font:13px Overpass,'Segoe UI',Arial,sans-serif;fill:var(--ink2)}
+svg .halo{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round;fill:var(--ink)}
+.tip{position:absolute;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:6px 10px;font-size:14px;line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.12);display:none;z-index:5;white-space:nowrap}
+.tip b{font-variant-numeric:tabular-nums}
+.sec{border-top:1px solid var(--rule)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;direction:ltr;unicode-bidi:isolate}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--ink2);margin:4px 0 8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.lk{display:inline-block;width:18px;height:0;border-top:2px solid}.lk.w{border-top-width:4px}
+.mk{display:inline-block;width:9px;height:9px;border-radius:50%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body dir="ltr">
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.back{font-size:15px;color:var(--ink2);text-decoration:none}.back:hover{text-decoration:underline}
+.lang{display:flex;border:1px solid var(--rule);border-radius:999px;overflow:hidden;flex:none}
+.lang button{border:0;background:transparent;color:var(--ink2);font:inherit;font-size:15px;padding:8px 16px;min-height:44px;cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+nav.toc{padding:4px max(4vw,16px);font-size:15px;background:var(--bg);border-bottom:1px solid var(--rule);z-index:20}
+nav.toc .wrap{display:flex;gap:2px 20px;flex-wrap:wrap}
+nav.toc a{color:var(--ink2);text-decoration:none;padding:8px 0}nav.toc a:hover{color:var(--ink);text-decoration:underline}
+@media(min-width:900px){nav.toc{position:sticky;top:0}}
+</style>
+<header class="band" style="padding-bottom:10px"><div class="wrap">
+  <div class="top">
+    <div>
+      <a class="back" href="https://omid-mansourihanis.github.io/" data-i="back"></a>
+      <h1 data-i="t1"></h1>
+      <p class="sub" data-i="s1"></p>
+    </div>
+    <div class="lang" role="group" aria-label="Language"><button id="len" aria-pressed="true">English</button><button id="lfa" aria-pressed="false" lang="fa">فارسی</button></div>
+  </div>
+</div></header>
+<nav class="toc" aria-label="Sections"><div class="wrap"><a href="#builder" data-i="n1"></a><a href="#look" data-i="n2"></a><a href="#road" data-i="n3"></a><a href="#check" data-i="n4"></a><a href="#crash" data-i="n5"></a><a href="#ca" data-i="n6"></a><a href="#about" data-i="n7"></a></div></nav>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+@media(max-width:920px){.stage{grid-template-columns:minmax(0,1fr)}}
+.scenecol{display:flex;flex-direction:column;gap:8px}
+.scene{position:relative;flex:1;min-height:clamp(380px,62vh,640px);border-radius:14px;overflow:hidden;background:linear-gradient(#9fc2e2 0%,#d3e3ee 48%,#e8e6df 100%);touch-action:none}
+.scene canvas{display:block;width:100%;height:100%}
+.ov{position:absolute;display:flex;gap:6px;flex-wrap:wrap}
+.ov .btn{background:#fffffff0;color:#15171a;border-color:#cfd3d8;font-size:14px;padding:8px 12px}
+.ov .btn[aria-pressed=true]{background:#15171a;color:#fff;border-color:#15171a}
+.ov.tl{top:10px;inset-inline-start:10px}.ov.tr{top:10px;inset-inline-end:10px}
+.tag{position:absolute;bottom:10px;inset-inline-start:10px;background:#ffffffe6;color:#3d424a;font-size:13px;padding:4px 10px;border-radius:999px}
+.maplg{position:absolute;bottom:44px;inset-inline-start:10px;max-width:min(440px,calc(100% - 20px));background:#fffffff2;color:#15171a;font-size:14px;line-height:1.45;padding:10px 12px;border-radius:10px;display:none}
+.maplg i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-inline-end:4px}
+.rlab{position:absolute;pointer-events:none;direction:ltr;unicode-bidi:isolate;background:#15171ad9;color:#fff;font-size:13px;padding:2px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-120%)}
+.rail{background:var(--panel);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.reading{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:center}
+.sign{background:#fff;color:#111;border:3px solid #111;border-radius:8px;text-align:center;font:800 11px/1.05 Overpass,Arial,sans-serif;padding:6px 2px 5px;box-shadow:0 0 0 2px #fff}
+.sign b{display:block;font-size:30px;line-height:1;margin-top:3px}
+.fan{width:64px;height:40px;justify-self:center}
+.big{font-size:clamp(42px,5vw,58px);font-weight:750;line-height:1;font-variant-numeric:normal;direction:ltr;unicode-bidi:isolate;text-align:start}
+.kv{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--rule);padding-top:6px;font-size:15px;line-height:1.35}
+.kv b{font-weight:650;text-align:end}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-inline-end:5px;vertical-align:0}
+.ctrls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,268px),1fr));gap:14px;margin-top:14px}
+.grp{background:var(--panel);border-radius:14px;padding:12px 14px}
+.gl{font-weight:700;font-size:15px;margin-bottom:6px}
+.ctl label{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--ink2)}
+.ctl output{color:var(--ink);font-weight:600;white-space:nowrap}
+input[type=range]{width:100%;height:40px;accent-color:var(--ink);margin:0}
+.grp .chips .btn{font-size:14px;padding:8px 10px;min-height:40px}
+</style>
+<section class="band" id="builder" style="padding-top:14px"><div class="wrap">
+  <div class="stage">
+    <div class="scenecol">
+    <div class="scene" id="scene">
+      <div class="ov tl" role="group" aria-label="View"><button class="btn" id="v3d" aria-pressed="true" data-i="v3d"></button><button class="btn" id="veye" aria-pressed="false" data-i="veye"></button><button class="btn" id="vplan" aria-pressed="false" data-i="vplan"></button></div>
+      <div class="ov tr" role="group" aria-label="Mode"><button class="btn" id="mstreet" aria-pressed="true" data-i="mStreet"></button><button class="btn" id="mmap" aria-pressed="false" data-i="mMap"></button></div>
+      <div class="maplg" id="maplg" data-h="mapLegend"></div>
+      <div class="rlab" id="rlab"></div>
+      <span class="tag" data-i="illus"></span>
+    </div>
+    <div class="legend" id="raykey" style="margin:0"></div>
+    </div>
+    <aside class="rail" aria-live="polite">
+      <div class="reading"><div class="sign" aria-hidden="true">SPEED<br>LIMIT<b id="signv">25</b></div><div><div class="lbl" data-i="rSign"></div><div style="font-size:26px;font-weight:700" id="rsign"></div></div></div>
+      <div class="reading"><svg class="fan" viewBox="0 0 64 40" aria-hidden="true"><path d="M32 38 L6 10 A36 36 0 0 1 58 10 Z" fill="var(--red)" opacity=".22"/><path d="M32 38 L16 6 M32 38 L24 4 M32 38 L32 3 M32 38 L40 4 M32 38 L48 6" stroke="var(--red)" stroke-width="2.2" stroke-linecap="round"/><path d="M32 38 L4 26 M32 38 L60 26" stroke="var(--grey)" stroke-width="2" stroke-linecap="round"/></svg><div><div class="lbl" data-i="rStreet"></div><div class="big" id="rth"></div></div></div>
+      <div class="kv"><span data-i="rView"></span><b id="rvw"></b></div>
+      <div class="kv"><span data-i="rLook"></span><b id="rlook"></b></div>
+      <div class="lbl" id="rlook2" style="text-align:end;margin-top:-6px"></div>
+      <div class="kv"><span data-i="rClosed"></span><b id="rthc"></b></div>
+      <div class="kv"><span data-i="rWalls"></span><b id="rwalls"></b></div>
+      <div class="kv"><span data-i="rRoad"></span><b id="rroad"></b></div>
+      <div class="kv"><span data-i="rSeg"></span><b id="rseg"></b></div>
+      <div class="kv"><span data-i="rMiss"></span><b id="rmiss"></b></div>
+      <p class="note" style="margin:0" data-i="rMissNote"></p>
+    </aside>
+  </div>
+  <div class="ctrls" id="ctrls">
+    <div class="grp" role="group"><div class="gl" data-i="gStreet"></div><div class="chips" id="presets"></div><p class="note" data-i="presetNote"></p></div>
+    <div class="grp" role="group" id="gshape"><div class="gl" data-i="gShape"></div></div>
+    <div class="grp" role="group" id="glook"><div class="gl" data-i="gLook"></div><div class="lbl" data-i="limit"></div><div class="chips" id="limits" style="margin:4px 0 6px"></div></div>
+    <div class="grp" role="group" id="gobj"><div class="gl" data-i="gObj"></div></div>
+
+  </div>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:18px;align-items:start}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:14px 16px}
+</style>
+<section class="band sec" id="look"><div class="wrap">
+  <h2 data-i="t2"></h2>
+  <p class="sub" data-i="s2"></p>
+  <div class="card" style="margin-top:16px">
+    <div class="legend" id="plg"></div>
+    <div class="fig" id="prof" style="height:clamp(280px,34vw,380px)"><svg aria-label="Opening by look-ahead distance"></svg><div class="tip" id="ptip"></div></div>
+    <p class="note" data-i="note2"></p>
+  </div>
+</div></section>
+
+<style>
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin:6px 0 4px}
+.fact b{display:block;font-size:clamp(30px,3.4vw,40px);font-weight:750;line-height:1.05;direction:ltr;unicode-bidi:isolate;text-align:start}
+.fact span{font-size:15px;color:var(--ink2)}
+.bars{display:grid;gap:7px;margin-top:10px}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 3.4em;gap:10px;align-items:center;font-size:14px}
+.bar .tr{height:16px;background:var(--rule);border-radius:4px;overflow:hidden}
+.bar .tr i{display:block;height:100%;background:var(--ink2);border-radius:0 4px 4px 0}
+body[dir=rtl] .bar .tr i{border-radius:4px 0 0 4px}
+.bar.hi .tr i{background:var(--red)}
+.bar b{text-align:end;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.bar{grid-template-columns:minmax(0,1fr) 3.2em}.bar .tr{grid-column:1/-1;grid-row:2}}
+</style>
+<section class="band sec" id="road"><div class="wrap">
+  <h2 data-i="t3"></h2>
+  <p class="sub" data-i="s3"></p>
+  <div class="two">
+    <div class="card"><div class="fig" id="xsec" style="height:clamp(200px,24vw,260px)"><svg aria-label="Cross-section of the street"></svg></div></div>
+    <div>
+      <div class="facts"><div class="fact"><b>r = 0.22</b><span data-i="f1"></span></div><div class="fact"><b>84% / 68%</b><span data-i="f2"></span></div></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h3 data-i="cvT"></h3>
+    <div class="bars" id="cvbars"></div>
+    <p class="note" data-i="cvNote"></p>
+  </div>
+</div></section>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin:12px 0 6px}
+.stat{border-top:2px solid var(--rule);padding-top:6px}
+.stat b{display:block;font-size:28px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;text-align:start}
+.stat span{font-size:14px;color:var(--ink2)}
+.plan{height:clamp(300px,34vw,400px)}
+.sel{font-size:15px;margin:6px 0 2px}
+.comp{display:grid;gap:6px;margin-top:8px}
+.comp .bar{grid-template-columns:minmax(0,9em) minmax(0,1fr) 7.5em}
+.comp .bar b{white-space:nowrap}
+@media(max-width:560px){.comp .bar{grid-template-columns:minmax(0,1fr) 7.5em}}
+</style>
+<section class="band sec" id="check"><div class="wrap">
+  <h2 data-i="t4"></h2>
+  <p class="sub" data-i="s4"></p>
+  <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center"><span class="lbl" data-i="ckR"></span><div class="chips" id="ckr"></div></div>
+  <div class="stats" id="ckstats"></div>
+  <p class="note" id="ci80"></p>
+  <p class="note" id="ckstatus"></p>
+  <div class="two">
+    <div class="card">
+      <p class="note" style="margin-top:0" data-i="scT"></p>
+      <div class="fig" id="scat" style="height:clamp(300px,34vw,400px)"><svg aria-label="Opening from footprints against opening from photos"></svg><div class="tip" id="stip"></div></div>
+    </div>
+    <div class="card">
+      <div class="lbl" data-i="pick"></div>
+      <div class="chips" id="picks" style="margin:6px 0"></div>
+      <p class="sel" id="selinfo"></p>
+      <div class="legend" id="pllg"></div>
+      <div class="fig plan" id="pplan"><svg aria-label="Rays at the selected point"></svg></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h3 data-i="compT"></h3>
+    <div class="comp" id="comp"></div>
+    <p class="note" id="compn"></p>
+    <p class="note" data-i="realNote"></p>
+  </div>
+</div></section>
+
+<style>
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px;margin:14px 0}
+.key b{display:block;font-size:clamp(34px,4vw,46px);font-weight:750;line-height:1.05;direction:ltr;unicode-bidi:isolate;text-align:start}
+.key span{font-size:15px;color:var(--ink2)}
+.cav{margin:8px 0 0;padding-inline-start:1.2em;display:grid;gap:6px}
+</style>
+<section class="band sec" id="crash"><div class="wrap">
+  <h2 data-i="t5"></h2>
+  <p class="sub" data-i="s5"></p>
+  <div class="keys"><div class="key"><b>0.805</b><span data-i="k1"></span></div><div class="key"><b>1.356</b><span data-i="k2"></span></div><div class="key"><b>0.804</b><span data-i="k3"></span></div></div>
+  <div class="two">
+    <div class="card">
+      <h3 data-i="fT"></h3>
+      <div class="legend" id="flg"></div>
+      <div class="fig" id="forest" style="height:400px"><svg aria-label="Rate ratios by look-ahead distance"></svg><div class="tip" id="ftip"></div></div>
+      <p class="note" data-i="fNote"></p>
+    </div>
+    <div><h3 data-i="cavT"></h3><ul class="cav"><li data-h="cav1"></li><li data-h="cav2"></li><li data-h="cav3"></li><li data-h="cav4"></li><li data-h="cav5"></li></ul></div>
+  </div>
+</div></section>
+
+<style>
+.qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:12px 0}
+.q{background:var(--panel);border-radius:14px;padding:14px 16px;font-size:16px}
+.q b{display:block;font-size:17px;margin-bottom:2px}
+table.data{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}
+table.data th{text-align:start;font-weight:700;border-bottom:2px solid var(--ink);padding:8px 8px 8px 0;vertical-align:bottom}
+table.data td{border-bottom:1px solid var(--rule);padding:9px 8px 9px 0;vertical-align:top}
+body[dir=rtl] table.data th,body[dir=rtl] table.data td{padding:8px 0 8px 8px}
+.steps{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;counter-reset:s}
+.steps li{counter-increment:s;background:var(--panel);border-radius:14px;padding:12px 14px;font-size:15px;position:relative}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;margin-bottom:6px}
+.why{display:grid;gap:8px;margin:8px 0 0;padding-inline-start:1.2em}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0!important;padding:3px 0!important;padding-inline-start:8em!important;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2)}.stack td:empty{display:none}}
+</style>
+<section class="band sec" id="ca"><div class="wrap">
+  <h2 data-i="t6"></h2>
+  <p class="sub" data-i="s6"></p>
+  <div class="two">
+    <div><h3 data-i="whyT"></h3><ul class="why"><li data-h="why1"></li><li data-h="why2"></li><li data-h="why3"></li></ul>
+      <div class="chips" style="margin-top:12px"><button class="btn" id="tolayers" data-i="showLayers"></button><button class="btn" id="tores" data-i="tryRes"></button></div></div>
+    <div><h3 data-i="risksT"></h3><ul class="why"><li data-h="risk1"></li><li data-h="risk2"></li><li data-h="risk3"></li></ul></div>
+  </div>
+  <h3 style="margin-top:26px" data-i="qT"></h3>
+  <div class="qs"><div class="q" data-h="q1"></div><div class="q" data-h="q2"></div><div class="q" data-h="q3"></div><div class="q" data-h="q4"></div></div>
+  <h3 style="margin-top:22px" data-i="dT"></h3>
+  <div class="scroll"><table class="data stack" id="dtab"></table></div>
+  <p class="note" data-i="citiesNote"></p>
+  <h3 style="margin-top:22px" data-i="stepsT"></h3>
+  <ol class="steps"><li data-h="w1"></li><li data-h="w2"></li><li data-h="w3"></li><li data-h="w4"></li><li data-h="w5"></li></ol>
+</div></section>
+
+<style>
+.srcs{margin:8px 0 0;padding-inline-start:1.2em;display:grid;gap:4px;font-size:15px}
+.ai{border-inline-start:4px solid var(--ink);padding:8px 14px;background:var(--panel);border-radius:0 10px 10px 0;margin:14px 0}
+body[dir=rtl] .ai{border-radius:10px 0 0 10px}
+</style>
+<section class="band sec" id="about"><div class="wrap"><div style="max-width:900px">
+  <h2 data-i="t7"></h2>
+  <p data-h="a1"></p>
+  <p data-h="a2"></p>
+  <p class="ai" data-h="a4"></p>
+  <p data-h="a3"></p>
+  <h3 style="margin-top:18px" data-i="srcT"></h3>
+  <ul class="srcs" id="srcs"></ul>
+  <p class="note" style="margin-top:22px">Omid Mansourihanis, Texas Tech University. omansour@ttu.edu</p>
+</div></div></section>
+
+<script type="module">
+/* three.js is loaded on demand: if it or WebGL is missing, everything but the 3D view still works */
+let THREE = null, OrbitControls = null;
+try { THREE = await import('three'); ({OrbitControls} = await import('three/addons/OrbitControls.js')); } catch (e) { console.warn('three.js did not load', e); }
+{
+const $ = id => document.getElementById(id);
+const DEG = Math.PI / 180, PHI = Array.from({length: 73}, (_, k) => -90 + 2.5 * k), MAXLEN = 1200, FPS2MPH = 3600 / 5280;
+const COL = {red: '#d8322b', grey: '#8a8f98', violet: '#6a4ce2', green: '#009e73', ochre: '#c79a00', blue: '#1f5fae'};
+let lang = 'en';
+
+/* ================= text ================= */
+const T = {en: {
+ back: '← Omid Mansourihanis', t1: 'Same sign, different street',
+ s1: 'One posted speed limit often covers streets that look nothing alike. This page shows how to measure the difference from open maps, what the measure found in Manhattan, and a plan to test it on California streets.',
+ n1: 'Street builder', n2: 'Look-ahead', n3: 'Road and room', n4: 'Photo check', n5: 'Crashes', n6: 'California study', n7: 'About',
+ v3d: '3D', veye: 'Driver’s eye', vplan: 'Plan', mStreet: 'Street', mMap: 'Map layers', illus: 'Illustrative street, computed live',
+ mapLegend: '<b>What the measure uses.</b> <i style="background:#59606b"></i>Buildings as flat footprints (OpenStreetMap or city data), <i style="background:#1f5fae"></i>the street centerline, and <i style="background:#2aa198"></i>sidewalks, which Tile2Net can map from aerial imagery to give the road width. Trees, parked cars and hedges are in none of these layers.',
+ rSign: 'The sign', rStreet: 'The street: opening θ(R) from footprints', rView: 'With trees, cars and hedges', rLook: 'Look-ahead R', rClosed: 'Closed form θc', rWalls: 'Walls, left / right', rRoad: 'Road / room width', rSeg: 'Whole segment, median of 5 points', rMiss: 'Open rays that objects block',
+ rMissNote: 'Measured in 258 Manhattan panoramas: 33% at 80 ft, from cameras higher than a driver’s eye, which see over parked cars. Here the trees, cars and hedges are assumptions.',
+ no3d: 'The 3D view could not start in this browser (its 3D library or WebGL is unavailable). All numbers, charts and the rest of the page still work.', rk: ['Reaches R', 'Building', 'Parked car', 'Tree', 'Hedge or fence'], rkNote: 'θ adds 2.5° for each red ray, up to 180°.',
+ lookSign: 'matches {v} mph at T = {T} s', lookHand: 'set by hand; {v} mph at T = {T} s',
+ gStreet: 'Street type', presetNote: 'The first two are the streets of Fig. 1b in the Manhattan paper; the third uses the West Village medians (road 30.0 ft, faces 67.6 ft apart; Table 8). The California types are invented for illustration, not measured.',
+ pr: {p44: '30-ft road, faces 44 ft apart', p104: '30-ft road, faces 104 ft apart', pwv: 'West Village medians', pres: 'California residential', part: 'California arterial', pmain: 'California main street'},
+ gShape: 'Street shape', curb: 'Road, curb to curb', side: 'Sidewalk', setback: 'Front setback', lot: 'Lot width', gap: 'Gap between buildings', miss: 'Lots with no building', floors: 'Storeys (drawn only)',
+ gLook: 'Look-ahead', limit: 'Posted limit', T: 'Look-ahead time T (assumption)', R: 'Look-ahead distance R', follow: 'Match R to the sign',
+ gObj: 'What maps leave out (assumed)', trees: 'Street trees, spacing', treeW: 'Tree width at eye level', cars: 'Parked cars, share of spaces', hedges: 'Hedges and fences, share of yards', none: 'none',
+ gDrive: 'Driver', pos: 'Position along the block', drive: 'Drive at the posted limit', stop: 'Stop', hint: 'Drag to turn the 3D view. Click the road to move the driver.',
+ t2: 'The look-ahead sets the scale', s2: 'The same street looks open at a short look-ahead and enclosed at a long one. A faster driver reads the street farther ahead, so the measure can follow the sign: R = speed × T. T = 2 s is an assumption used only to turn distance into speed.',
+ lg1: 'This street, footprints', lg2: 'This street, with trees, cars and hedges', lg3: 'Manhattan local streets, mean', lg4: 'Manhattan avenues, mean', lg5: 'Current R',
+ axR: 'Look-ahead R (ft)', axV: 'mph at T', axT: 'θ (°)',
+ note2: 'Manhattan means are for streets within neighborhoods (753 local, 320 avenue; Table 7). The gap between the two classes is largest at R = 40 ft (Cohen’s d = 1.53).',
+ t3: 'The road is not the room', s3: 'Most datasets record curb-to-curb width. The view ahead depends on where the buildings stand. Move the street sliders and watch the two widths part.',
+ xRoad: 'road', xRoom: 'room', xSide: 'sidewalk', xBack: 'setback',
+ f1: 'correlation of curb width and building-face separation across 4,904 Manhattan segments (95% CI 0.15 to 0.29)',
+ f2: 'of curb-width variance lies between streets; of face-separation variance, 68% lies within streets, block to block (Table 4)',
+ cvT: 'How much of the opening at 80 ft each measure predicts in neighborhoods held out of the fit (cross-validated R², Table 5)',
+ cv: ['Curb width, linear', 'Curb width, spline', 'Face separation, linear', 'Face separation, spline', 'Closed form in the two wall distances', 'All geometry, boosted trees (reference)'],
+ cvNote: 'Five folds grouped by neighborhood; 5,372 segments (4,904 with curb width).',
+ t4: 'What footprints miss: a check against street photos',
+ s4: 'Footprints hold only buildings. At 258 points in Manhattan, the same 73 rays were measured again in levelled 360° photos from Mapillary, with a segmentation model and a calibrated depth model. Choose a look-ahead and a point.',
+ ckR: 'Look-ahead', st1: 'Mean θ, footprints', st2: 'Mean θ, photos', st3: 'Difference', st4: 'Rank correlation ρ', st5: 'Open rays blocked in photos',
+ ci80: 'At 80 ft, 95% intervals from a bootstrap over 67 street edges: difference −24.9 to −6.5°, ρ 0.32 to 0.63, blocked 28 to 38%.',
+ scT: 'Each dot is one panorama: θ from footprints (across) and from the photo (up). Filled: avenues; hollow: local streets. Dashed: equal. Click a dot to show it.',
+ axF: 'θ from footprints (°)', axI: 'θ from the photo (°)',
+ pick: 'Show a point', pk: {c: 'Centre Street: vehicles', e: 'East 10th Street: trees', g: 'Largest gap at this R', r: 'Random point'},
+ ave: 'avenue', loc: 'local street', selLine: '{n}, {c}, photo of {y}. θ: {a}° from footprints, {b}° from the photo.', mly: 'Open the photo on Mapillary',
+ lgOpen: 'Open at R', lgB: 'Building', lgV: 'Vehicle', lgG: 'Vegetation', lgF: 'Fence or wall', lgFp: 'Footprint distance',
+ compT: 'What blocks the rays that footprints leave open', compN: '{n} of {m} footprint-open rays are blocked in the photos at {R} ft.',
+ realNote: 'Computed in your browser from the study’s ray table. At 40, 60, 80, 100, 120 and 160 ft the values equal Tables 5 to 7 of the validation paper. θ here counts all 73 rays (up to 182.5°), as that paper does. Photo distances come from models calibrated to the footprints, so agreement on building rays is partly built in, and the cameras sit higher than a driver’s eye.',
+ loading: 'Loading the ray table…', loadFail: 'The ray table could not be loaded. Open this page through a web server, for example python3 -m http.server in its folder.',
+ t5: 'Manhattan: more open views went with fewer mid-block injury crashes',
+ s5: 'A negative binomial model fixed before the crash data were downloaded: 4,373 mid-block injury crashes (2021 to 2025) on 4,902 segments, with curb width, avenue class, lanes, a 20 mph indicator and edge betweenness held constant.',
+ k1: 'rate ratio per SD of opening at 80 ft (95% CI 0.729 to 0.890): about 19.5% fewer mid-block injury crashes per SD',
+ k2: 'for curb width (1.173 to 1.569): wider roads went with more',
+ k3: 'when blocks of the same street are compared (0.730 to 0.886; 4,115 segments)',
+ fT: 'Rate ratio per SD of opening, by look-ahead distance', fl1: 'Pooled, with curb width and controls', fl2: 'Within the same street', fPre: 'pre-specified', fYour: 'nearest your R',
+ fNote: 'Only 80 ft was pre-specified; the other distances are exploratory (Table A.2). Below 1 means fewer crashes where the view is more open. Lines are 95% intervals clustered by street name.',
+ cavT: 'What this does not show',
+ cav1: '<b>Cause.</b> These are associations. There were no traffic volumes, pedestrian counts or speeds; edge betweenness stands in for exposure.',
+ cav2: '<b>Why.</b> Enclosed blocks may carry more people, deliveries and curbside activity, which would add conflicts whatever the speed.',
+ cav3: '<b>Other outcomes.</b> Intersection injury crashes went the other way (1.114; 1.063 to 1.168), and the 147 speed-related crashes gave an imprecise estimate that includes 1 (0.852; 0.698 to 1.039).',
+ cav4: '<b>Precision.</b> Model residuals stay spatially correlated (Moran’s I = 0.139), so the intervals may be too narrow.',
+ cav5: '<b>Measurement.</b> Footprints miss vehicles and trees (see the photo check). If those vary with built form, part of the association may come from them.',
+ t6: 'The California study', s6: 'California is where the test matters, and where it is harder: houses stand back from the street, and trees, parked cars and fences do more of the enclosing.',
+ whyT: 'Why California, why now',
+ why1: '<b>AB 43 (2021)</b> kept the 85th-percentile method but gave cities new options: 20 or 25 mph limits in business activity districts and, since mid-2024, limits 5 mph lower on designated safety corridors and near places where many people walk or bike.',
+ why2: 'The state’s speed-limit manual asks engineers to weigh roadway geometry, roadside characteristics and context, and conditions “not readily apparent to the driver” (Caltrans, 2026).',
+ why3: 'The forward view could give engineers one consistent measure of how enclosed each block is, for a whole city and from open data. Whether it says anything about speed is what the study would test.',
+ showLayers: 'See the data layers on the street', tryRes: 'Try the California residential street',
+ risksT: 'Where it could fail',
+ risk1: 'The pipeline has not been run outside New York.',
+ risk2: 'Behind front yards the footprint view will often look wide open; much of the enclosure may come from objects that only photos see.',
+ risk3: 'Survey speeds cover few residential streets, and crash records carry no exposure. If the opening adds nothing beyond width, that is a useful answer too: simpler data would do.',
+ qT: 'Four questions',
+ q1: '<b>Transfer</b>Does the footprint measure describe California streets? Validate it against street-level panoramas, and add the objects footprints miss.',
+ q2: '<b>Speed</b>Does the opening at a speed-matched look-ahead explain 85th-percentile speeds from engineering and traffic surveys better than curb width or building-face width alone?',
+ q3: '<b>Crashes</b>Does the Manhattan association hold with California crash records, and does it run through speed or through exposure?',
+ q4: '<b>Practice</b>Can a block-level layer flag where the posted limit and the street’s form differ most, as an input that engineers review rather than a rule?',
+ dT: 'Data', th: ['Layer', 'Source', 'Used for', 'To check'],
+ rows: [['Building footprints', 'OpenStreetMap; city or county layers where published', 'Wall distances and the opening', 'Completeness against an official layer'],
+  ['Street centerlines', 'OpenStreetMap (OSMnx)', 'Sample points and network position', 'Same simplification as in Manhattan'],
+  ['Sidewalks and curb lines', 'Tile2Net on aerial imagery', 'Curb-to-curb width where cities have no roadbed polygons', 'A new use; compare with surveyed widths'],
+  ['Street-level photos', 'Mapillary panoramas (CC BY-SA)', 'Vehicles, trees and fences that block the view', 'Coverage: in Manhattan 11% of sampled edges had a usable panorama'],
+  ['Injury crashes', 'SWITRS records, geocoded in UC Berkeley SafeTREC’s TIMS', 'Outcomes', 'Police reports under-count minor injuries'],
+  ['Operating speeds', '85th-percentile speeds in cities’ engineering and traffic surveys', 'The speed test Manhattan lacked', 'Mostly arterials and collectors, often in PDF reports'],
+  ['Posted limits', 'City speed-limit layers or survey reports', 'The sign and the speed-matched R', 'Match at segment midpoints, as in Manhattan']],
+ citiesNote: 'Pilot cities would be chosen for their data: published surveys, footprints and photo coverage. San Francisco and Oakland have already used AB 43 to lower limits.',
+ stepsT: 'Work plan',
+ w1: '<b>Measure.</b> Run the open pipeline on every block of two or three pilot cities.',
+ w2: '<b>Validate.</b> Re-measure a sample in panoramas; add trees and parked cars.',
+ w3: '<b>Test speed.</b> Link survey speeds; compare the opening with width measures.',
+ w4: '<b>Test crashes.</b> Repeat the Manhattan model with California crash records.',
+ w5: '<b>Share.</b> Publish the block-level layer and open code for engineers to review.',
+ t7: 'About this page',
+ a1: 'The Manhattan results come from two manuscripts by Omid Mansourihanis that have not been peer reviewed: “How much of the street ahead can a driver see? Forward views from open building footprints in Manhattan and their association with injury crashes” and “What building footprints miss: validating a footprint-based forward-view index with levelled street-level imagery in Manhattan”. The California study is a proposal; none of it has been run.',
+ a2: 'The street at the top is schematic. Its numbers are computed live with the papers’ rule: 73 rays 2.5° apart, rays up to 1,200 ft, and wall distance as the median of the rays within 20° of perpendicular, capped at 300 ft. The trees, cars and hedges and their eye-level widths are assumptions for illustration. The driver sits on the street centerline, as in the measure.',
+ a3: 'Data: © OpenStreetMap contributors (ODbL). Photo distances were measured from Mapillary images (CC BY-SA 4.0); each point links to its image.',
+ a4: '<b>AI assistance.</b> This page’s code, layout and explanatory text were drafted with Claude (Anthropic) from the author’s manuscripts, code and data. The research and all reported results are the author’s.',
+ srcT: 'Sources for the California context',
+ src: ['LAist (2021): what AB 43 changes for speed limits in Los Angeles', 'City of Oakland: lowering speed limits in business activity districts', 'SFMTA (2021): new law brings safer speed limits to San Francisco', 'Caltrans: California Manual for Setting Speed Limits (2026)', 'UC Berkeley SafeTREC: Transportation Injury Mapping System (TIMS)', 'City of West Hollywood: 2023 traffic speed zone survey, an example of a published survey', 'City of San Luis Obispo: residential streets at the 25 mph default are not resurveyed', 'Tile2Net, VIDA-NYU (code)']
+}, fa: {
+ back: '→ امید منصوری‌حنیس', t1: 'تابلوی یکسان، خیابان متفاوت',
+ s1: 'یک سرعت مجاز اغلب روی خیابان‌هایی نصب می‌شود که هیچ شباهتی به هم ندارند. این صفحه نشان می‌دهد این تفاوت را چطور می‌شود با نقشه‌های باز اندازه گرفت، این سنجه در منهتن به چه رسید، و طرحی برای آزمودنش در خیابان‌های کالیفرنیا.',
+ n1: 'سازنده‌ی خیابان', n2: 'فاصله‌ی نگاه', n3: 'سواره‌رو و فاصله‌ی نماها', n4: 'آزمون با عکس', n5: 'تصادف', n6: 'مطالعه‌ی کالیفرنیا', n7: 'درباره',
+ v3d: 'سه‌بعدی', veye: 'چشم راننده', vplan: 'پلان', mStreet: 'خیابان', mMap: 'لایه‌های نقشه', illus: 'خیابان نمادین، محاسبه‌ی زنده',
+ mapLegend: '<b>آنچه سنجه به کار می‌برد.</b> <i style="background:#59606b"></i>ساختمان‌ها به صورت ردپای تخت (OpenStreetMap یا داده‌ی شهرداری)، <i style="background:#1f5fae"></i>محور خیابان، و <i style="background:#2aa198"></i>پیاده‌روها که Tile2Net می‌تواند از تصویر هوایی استخراج کند تا عرض سواره‌رو به دست آید. درخت، خودروی پارک‌شده و پرچین در هیچ‌کدام از این لایه‌ها نیست.',
+ rSign: 'تابلو', rStreet: 'خیابان: زاویه‌ی باز θ(R) از ردپای ساختمان‌ها', rView: 'با درخت، خودرو و پرچین', rLook: 'فاصله‌ی نگاه R', rClosed: 'فرمول بسته θc', rWalls: 'دیوار چپ / راست', rRoad: 'عرض سواره‌رو / فاصله‌ی نماها', rSeg: 'کل قطعه، میانه‌ی ۵ نقطه', rMiss: 'پرتوهای بازی که اشیا می‌بندند',
+ rMissNote: 'اندازه‌گیری‌شده در ۲۵۸ پانورامای منهتن: ۳۳٪ در ۸۰ فوت، با دوربین‌هایی بالاتر از چشم راننده که از روی خودروهای پارک‌شده می‌بینند. اینجا درخت و خودرو و پرچین فرضی‌اند.',
+ no3d: 'نمای سه‌بعدی در این مرورگر اجرا نشد (کتابخانه‌ی سه‌بعدی یا WebGL در دسترس نیست). همه‌ی عددها، نمودارها و بقیه‌ی صفحه کار می‌کنند.', rk: ['به R می‌رسد', 'ساختمان', 'خودروی پارک‌شده', 'درخت', 'پرچین یا نرده'], rkNote: 'θ برای هر پرتوی قرمز ۲٫۵ درجه اضافه می‌شود، تا سقف ۱۸۰.',
+ lookSign: 'برابر {v} مایل بر ساعت در T = {T} ثانیه', lookHand: 'دستی؛ {v} مایل بر ساعت در T = {T} ثانیه',
+ gStreet: 'نوع خیابان', presetNote: 'دو مورد اول خیابان‌های شکل ۱ب مقاله‌ی منهتن‌اند؛ سومی میانه‌های وست‌ویلج است (سواره‌رو ۳۰٫۰ فوت، فاصله‌ی نماها ۶۷٫۶ فوت؛ جدول ۸). نمونه‌های کالیفرنیا برای توضیح ساخته شده‌اند و اندازه‌گیری نیستند.',
+ pr: {p44: 'سواره‌روی ۳۰ فوتی، نماها ۴۴ فوت از هم', p104: 'سواره‌روی ۳۰ فوتی، نماها ۱۰۴ فوت از هم', pwv: 'میانه‌های وست‌ویلج', pres: 'مسکونی کالیفرنیا', part: 'شریانی کالیفرنیا', pmain: 'خیابان تجاری کالیفرنیا'},
+ gShape: 'شکل خیابان', curb: 'سواره‌رو، جدول تا جدول', side: 'پیاده‌رو', setback: 'عقب‌نشینی جلو', lot: 'عرض قطعه', gap: 'فاصله‌ی بین ساختمان‌ها', miss: 'قطعه‌های بدون ساختمان', floors: 'تعداد طبقه (فقط در تصویر)',
+ gLook: 'فاصله‌ی نگاه', limit: 'سرعت مجاز', T: 'زمان نگاه T (فرض)', R: 'فاصله‌ی نگاه R', follow: 'R را با تابلو هماهنگ کن',
+ gObj: 'آنچه در نقشه نیست (فرضی)', trees: 'درخت خیابانی، فاصله', treeW: 'پهنای درخت در ارتفاع چشم', cars: 'خودروی پارک‌شده، سهم جاها', hedges: 'پرچین و نرده، سهم حیاط‌ها', none: 'هیچ',
+ gDrive: 'راننده', pos: 'جای راننده در بلوک', drive: 'رانندگی با سرعت مجاز', stop: 'توقف', hint: 'برای چرخاندن نمای سه‌بعدی بکشید. روی سواره‌رو کلیک کنید تا راننده جابه‌جا شود.',
+ t2: 'فاصله‌ی نگاه مقیاس را تعیین می‌کند', s2: 'یک خیابان در فاصله‌ی نگاه کوتاه باز و در فاصله‌ی نگاه بلند بسته به نظر می‌رسد. راننده‌ی تندتر خیابان را دورتر می‌خواند، پس سنجه می‌تواند از تابلو پیروی کند: R = سرعت × T. T = ۲ ثانیه فرضی است که فقط برای تبدیل فاصله به سرعت به کار می‌رود.',
+ lg1: 'این خیابان، ردپای ساختمان', lg2: 'این خیابان، با درخت و خودرو و پرچین', lg3: 'خیابان‌های محلی منهتن، میانگین', lg4: 'اونیوهای منهتن، میانگین', lg5: 'R فعلی',
+ axR: 'فاصله‌ی نگاه R (فوت)', axV: 'مایل بر ساعت در T', axT: 'θ (درجه)',
+ note2: 'میانگین‌های منهتن برای خیابان‌ها در هر محله است (۷۵۳ محلی، ۳۲۰ اونیو؛ جدول ۷). بیشترین فاصله‌ی دو گروه در R = ۴۰ فوت است (d کوهن = ۱٫۵۳).',
+ t3: 'سواره‌رو همان فضای میان ساختمان‌ها نیست', s3: 'بیشتر داده‌ها عرض جدول تا جدول را ثبت می‌کنند. اما دید رو به جلو به جای ساختمان‌ها بستگی دارد. اسلایدرهای شکل خیابان را حرکت دهید و ببینید این دو عرض چطور از هم جدا می‌شوند.',
+ xRoad: 'سواره‌رو', xRoom: 'فاصله‌ی نماها', xSide: 'پیاده‌رو', xBack: 'عقب‌نشینی',
+ f1: 'همبستگی عرض سواره‌رو و فاصله‌ی نماها در ۴٬۹۰۴ قطعه‌ی منهتن (بازه‌ی اطمینان ۹۵٪: ۰٫۱۵ تا ۰٫۲۹)',
+ f2: '۸۴٪ واریانس عرض سواره‌رو میان خیابان‌هاست؛ اما ۶۸٪ واریانس فاصله‌ی نماها درون هر خیابان و بلوک به بلوک است (جدول ۴)',
+ cvT: 'هر سنجه چه سهمی از زاویه‌ی باز در ۸۰ فوت را در محله‌هایی که در برازش نبودند پیش‌بینی می‌کند (R² اعتبارسنجی متقابل، جدول ۵)',
+ cv: ['عرض سواره‌رو، خطی', 'عرض سواره‌رو، اسپلاین', 'فاصله‌ی نماها، خطی', 'فاصله‌ی نماها، اسپلاین', 'فرمول بسته با دو فاصله‌ی دیوار', 'همه‌ی هندسه، درخت‌های تقویتی (مرجع)'],
+ cvNote: 'پنج بخش بر اساس محله؛ ۵٬۳۷۲ قطعه (۴٬۹۰۴ قطعه با عرض سواره‌رو).',
+ t4: 'آنچه ردپای ساختمان نمی‌بیند: آزمون با عکس خیابان',
+ s4: 'ردپای ساختمان فقط ساختمان را دارد. در ۲۵۸ نقطه در منهتن، همان ۷۳ پرتو دوباره در عکس‌های ۳۶۰ درجه‌ی ترازشده از Mapillary اندازه گرفته شد، با یک مدل قطعه‌بندی و یک مدل عمق کالیبره‌شده. یک فاصله‌ی نگاه و یک نقطه انتخاب کنید.',
+ ckR: 'فاصله‌ی نگاه', st1: 'میانگین θ، ردپا', st2: 'میانگین θ، عکس', st3: 'تفاوت', st4: 'همبستگی رتبه‌ای ρ', st5: 'پرتوهای باز که در عکس بسته‌اند',
+ ci80: 'در ۸۰ فوت، بازه‌های ۹۵٪ از بوت‌استرپ روی ۶۷ یال خیابان: تفاوت \u2066−۲۴٫۹\u2069 تا \u2066−۶٫۵\u2069 درجه، ρ از ۰٫۳۲ تا ۰٫۶۳، پرتوهای بسته ۲۸ تا ۳۸٪.',
+ scT: 'هر نقطه یک پانوراماست: θ از ردپا (افقی) و از عکس (عمودی). توپر: اونیو؛ توخالی: خیابان محلی. خط‌چین: برابری. روی یک نقطه کلیک کنید تا نمایش داده شود.',
+ axF: 'θ از ردپا (درجه)', axI: 'θ از عکس (درجه)',
+ pick: 'نمایش یک نقطه', pk: {c: 'خیابان سنتر: خودروها', e: 'خیابان دهم شرقی: درخت‌ها', g: 'بیشترین اختلاف در این R', r: 'نقطه‌ی تصادفی'},
+ ave: 'اونیو', loc: 'خیابان محلی', selLine: '{n}، {c}، عکسِ {y}. θ از ردپا {a} درجه، از عکس {b} درجه.', mly: 'باز کردن عکس در Mapillary',
+ lgOpen: 'باز در R', lgB: 'ساختمان', lgV: 'خودرو', lgG: 'گیاه', lgF: 'نرده یا دیوار', lgFp: 'فاصله از ردپا',
+ compT: 'چه چیزی پرتوهای باز در ردپا را می‌بندد', compN: '{n} از {m} پرتوی باز در ردپا، در عکس‌ها در {R} فوت بسته‌اند.',
+ realNote: 'این عددها در مرورگر شما از جدول پرتوهای مطالعه حساب می‌شوند. در ۴۰، ۶۰، ۸۰، ۱۰۰، ۱۲۰ و ۱۶۰ فوت با جدول‌های ۵ تا ۷ مقاله‌ی اعتبارسنجی یکی‌اند. θ اینجا همه‌ی ۷۳ پرتو را می‌شمارد (تا ۱۸۲٫۵ درجه)، همان‌طور که آن مقاله می‌شمارد. فاصله‌های عکس از مدل‌هایی می‌آیند که با ردپا کالیبره شده‌اند، پس بخشی از توافق روی پرتوهای ساختمان از پیش ساخته شده است؛ و دوربین‌ها بالاتر از چشم راننده‌اند.',
+ loading: 'در حال بارگذاری جدول پرتوها…', loadFail: 'جدول پرتوها بارگذاری نشد. صفحه را از یک وب‌سرور باز کنید، مثلاً با python3 -m http.server در همین پوشه.',
+ t5: 'منهتن: دید بازتر با تصادف جرحی کمتر در میانه‌ی بلوک همراه بود',
+ s5: 'یک مدل دوجمله‌ای منفی که پیش از دانلود داده‌ی تصادف تعیین شده بود: ۴٬۳۷۳ تصادف جرحی میانه‌ی بلوک (۲۰۲۱ تا ۲۰۲۵) روی ۴٬۹۰۲ قطعه، با ثابت نگه داشتن عرض سواره‌رو، نوع اونیو، تعداد خط، شاخص ۲۰ مایل و مرکزیت بینابینی یال.',
+ k1: 'نسبت نرخ به ازای یک انحراف معیار زاویه‌ی باز در ۸۰ فوت (بازه‌ی ۹۵٪: ۰٫۷۲۹ تا ۰٫۸۹۰): حدود ۱۹٫۵٪ تصادف جرحی کمتر به ازای هر انحراف معیار',
+ k2: 'برای عرض سواره‌رو (۱٫۱۷۳ تا ۱٫۵۶۹): سواره‌روی پهن‌تر با تصادف بیشتر همراه بود',
+ k3: 'در مقایسه‌ی بلوک‌های یک خیابان (۰٫۷۳۰ تا ۰٫۸۸۶؛ ۴٬۱۱۵ قطعه)',
+ fT: 'نسبت نرخ به ازای یک انحراف معیار زاویه‌ی باز، بر حسب فاصله‌ی نگاه', fl1: 'کل نمونه، با عرض سواره‌رو و متغیرهای کنترل', fl2: 'درون همان خیابان', fPre: 'از پیش تعیین‌شده', fYour: 'نزدیک‌ترین به R شما',
+ fNote: 'فقط ۸۰ فوت از پیش تعیین شده بود؛ فاصله‌های دیگر اکتشافی‌اند (جدول A.2). کمتر از ۱ یعنی تصادف کمتر جایی که دید بازتر است. خط‌ها بازه‌های ۹۵٪ با خوشه‌بندی بر اساس نام خیابان‌اند.',
+ cavT: 'آنچه این نتیجه نشان نمی‌دهد',
+ cav1: '<b>علیت.</b> این‌ها همبستگی‌اند. داده‌ی حجم ترافیک، شمار عابر و سرعت در دست نبود؛ مرکزیت بینابینی جانشین مواجهه است.',
+ cav2: '<b>سازوکار.</b> بلوک‌های بسته‌تر ممکن است آدم، تحویل کالا و فعالیت کنار جدول بیشتری داشته باشند که مستقل از سرعت، برخورد را بیشتر می‌کند.',
+ cav3: '<b>پیامدهای دیگر.</b> تصادف‌های جرحی تقاطع جهت مخالف داشتند (۱٫۱۱۴؛ ۱٫۰۶۳ تا ۱٫۱۶۸) و ۱۴۷ تصادف مرتبط با سرعت برآوردی نادقیق دادند که ۱ را در بر می‌گیرد (۰٫۸۵۲؛ ۰٫۶۹۸ تا ۱٫۰۳۹).',
+ cav4: '<b>دقت.</b> باقیمانده‌های مدل هنوز همبستگی فضایی دارند (I موران = ۰٫۱۳۹)، پس بازه‌ها شاید بیش از حد باریک باشند.',
+ cav5: '<b>اندازه‌گیری.</b> ردپا خودرو و درخت را نمی‌بیند (آزمون با عکس را ببینید). اگر این‌ها با فرم ساخته‌شده تغییر کنند، بخشی از همبستگی ممکن است از آن‌ها باشد.',
+ t6: 'مطالعه‌ی کالیفرنیا', s6: 'کالیفرنیا جایی است که این آزمون اهمیت دارد و سخت‌تر هم هست: خانه‌ها از خیابان عقب‌ترند و درخت، خودروی پارک‌شده و نرده بخش بیشتری از محصوریت را می‌سازند.',
+ whyT: 'چرا کالیفرنیا، چرا حالا',
+ why1: '<b>قانون AB 43 (۲۰۲۱)</b> روش صدک ۸۵ را نگه داشت اما گزینه‌های تازه‌ای به شهرها داد: سرعت ۲۰ یا ۲۵ مایل در محدوده‌های فعالیت تجاری و، از میانه‌ی ۲۰۲۴، سرعت ۵ مایل کمتر در «کریدورهای ایمنی» تعیین‌شده و نزدیک جاهایی که پیاده و دوچرخه‌سوار زیاد دارند.',
+ why2: 'راهنمای تعیین سرعت مجاز ایالت از مهندسان می‌خواهد هندسه‌ی راه، ویژگی‌های حاشیه‌ی راه و زمینه، و شرایطی را که «برای راننده به‌آسانی آشکار نیست» در نظر بگیرند (Caltrans، ۲۰۲۶).',
+ why3: 'دید رو به جلو می‌تواند یک سنجه‌ی یکسان از میزان محصوریت هر بلوک، برای کل شهر و از داده‌ی باز، به مهندسان بدهد. اینکه آیا چیزی درباره‌ی سرعت می‌گوید، همان است که این مطالعه می‌آزماید.',
+ showLayers: 'لایه‌های داده را روی خیابان ببینید', tryRes: 'خیابان مسکونی کالیفرنیا را امتحان کنید',
+ risksT: 'کجا ممکن است شکست بخورد',
+ risk1: 'این خط پردازش هنوز بیرون از نیویورک اجرا نشده است.',
+ risk2: 'پشت حیاط‌های جلو، دید ردپا اغلب کاملاً باز به نظر می‌رسد؛ بخش زیادی از محصوریت ممکن است از اشیایی بیاید که فقط عکس می‌بیند.',
+ risk3: 'گزارش‌های سرعت خیابان‌های مسکونی کمی را پوشش می‌دهند و داده‌ی تصادف مواجهه را ندارد. اگر زاویه‌ی باز چیزی بیش از عرض اضافه نکند، این هم پاسخ مفیدی است: داده‌ی ساده‌تر کافی است.',
+ qT: 'چهار پرسش',
+ q1: '<b>انتقال‌پذیری</b>آیا سنجه‌ی ردپا خیابان‌های کالیفرنیا را توصیف می‌کند؟ با پانوراماهای خیابانی اعتبارسنجی شود، و اشیایی که ردپا نمی‌بیند اضافه شوند.',
+ q2: '<b>سرعت</b>آیا زاویه‌ی باز در فاصله‌ی نگاهِ متناسب با سرعت، سرعت صدک ۸۵ گزارش‌های مطالعه‌ی مهندسی و ترافیک را بهتر از عرض سواره‌رو یا فاصله‌ی نماها به‌تنهایی توضیح می‌دهد؟',
+ q3: '<b>تصادف</b>آیا همبستگی منهتن با داده‌ی تصادف کالیفرنیا هم برقرار است، و از مسیر سرعت می‌گذرد یا از مسیر مواجهه؟',
+ q4: '<b>کاربرد</b>آیا یک لایه‌ی بلوک به بلوک می‌تواند جاهایی را نشان دهد که سرعت مجاز و فرم خیابان بیشترین ناهمخوانی را دارند، به عنوان ورودی‌ای برای بررسی مهندس و نه یک قاعده؟',
+ dT: 'داده‌ها', th: ['لایه', 'منبع', 'کاربرد', 'نیاز به بررسی'],
+ rows: [['ردپای ساختمان', 'OpenStreetMap؛ لایه‌های شهر یا شهرستان در صورت انتشار', 'فاصله‌ی دیوارها و زاویه‌ی باز', 'کامل بودن در مقایسه با لایه‌ی رسمی'],
+  ['محور خیابان', 'OpenStreetMap (OSMnx)', 'نقاط نمونه و جایگاه در شبکه', 'همان ساده‌سازی منهتن'],
+  ['پیاده‌رو و لبه‌ی جدول', 'Tile2Net روی تصویر هوایی', 'عرض سواره‌رو جایی که شهر پلیگون سواره‌رو ندارد', 'کاربردی تازه؛ مقایسه با عرض‌های برداشت‌شده'],
+  ['عکس خیابانی', 'پانوراماهای Mapillary (CC BY-SA)', 'خودرو، درخت و نرده‌ای که دید را می‌بندد', 'پوشش: در منهتن فقط ۱۱٪ یال‌های نمونه پانورامای قابل‌استفاده داشتند'],
+  ['تصادف جرحی', 'داده‌ی SWITRS، مکان‌یابی‌شده در TIMS از SafeTREC دانشگاه برکلی', 'پیامد', 'گزارش پلیس جراحت‌های خفیف را کمتر ثبت می‌کند'],
+  ['سرعت عملیاتی', 'سرعت صدک ۸۵ در گزارش‌های مطالعه‌ی مهندسی و ترافیک شهرها', 'آزمون سرعتی که در منهتن ممکن نبود', 'بیشتر خیابان‌های شریانی و جمع‌کننده، اغلب در گزارش PDF'],
+  ['سرعت مجاز', 'لایه‌ی سرعت مجاز شهر یا گزارش‌ها', 'تابلو و R متناسب با سرعت', 'تطبیق در نقطه‌ی میانی قطعه، مثل منهتن']],
+ citiesNote: 'شهرهای آزمایشی بر اساس داده انتخاب می‌شوند: گزارش‌های منتشرشده، ردپای ساختمان و پوشش عکس. سان‌فرانسیسکو و اوکلند از AB 43 برای کاهش سرعت مجاز استفاده کرده‌اند.',
+ stepsT: 'برنامه‌ی کار',
+ w1: '<b>اندازه‌گیری.</b> اجرای خط پردازش باز روی همه‌ی بلوک‌های دو یا سه شهر آزمایشی.',
+ w2: '<b>اعتبارسنجی.</b> اندازه‌گیری دوباره‌ی یک نمونه در پانوراماها؛ افزودن درخت و خودروی پارک‌شده.',
+ w3: '<b>آزمون سرعت.</b> پیوند با سرعت‌های گزارش‌ها؛ مقایسه‌ی زاویه‌ی باز با سنجه‌های عرض.',
+ w4: '<b>آزمون تصادف.</b> تکرار مدل منهتن با داده‌ی تصادف کالیفرنیا.',
+ w5: '<b>انتشار.</b> انتشار لایه‌ی بلوک به بلوک و کد باز برای بررسی مهندسان.',
+ t7: 'درباره‌ی این صفحه',
+ a1: 'نتایج منهتن از دو دست‌نوشته‌ی امید منصوری‌حنیس است که هنوز داوری نشده‌اند: «How much of the street ahead can a driver see? Forward views from open building footprints in Manhattan and their association with injury crashes» و «What building footprints miss: validating a footprint-based forward-view index with levelled street-level imagery in Manhattan». مطالعه‌ی کالیفرنیا یک پیشنهاد است و هیچ بخشی از آن هنوز اجرا نشده است.',
+ a2: 'خیابان بالای صفحه نمادین است. عددهایش با همان قاعده‌ی مقاله‌ها زنده حساب می‌شوند: ۷۳ پرتو با فاصله‌ی ۲٫۵ درجه، طول پرتو تا ۱٬۲۰۰ فوت، و فاصله‌ی دیوار به صورت میانه‌ی پرتوهای ۷۰ تا ۹۰ درجه با سقف ۳۰۰ فوت. درخت‌ها، خودروها و پرچین‌ها و پهنایشان در ارتفاع چشم فرض‌هایی برای توضیح‌اند. راننده، مثل خود سنجه، روی محور خیابان است.',
+ a3: 'داده: © مشارکت‌کنندگان OpenStreetMap (ODbL). فاصله‌های عکس از تصاویر Mapillary (CC BY-SA 4.0) اندازه‌گیری شده‌اند؛ هر نقطه به تصویر خودش پیوند دارد.',
+ a4: '<b>کمک هوش مصنوعی.</b> کد، چیدمان و متن توضیحی این صفحه با کمک Claude (Anthropic) از روی دست‌نوشته‌ها، کد و داده‌ی نویسنده تهیه شده است. پژوهش و همه‌ی نتایج گزارش‌شده متعلق به نویسنده است.',
+ srcT: 'منابع بخش کالیفرنیا',
+ src: ['LAist (۲۰۲۱): آنچه AB 43 در تعیین سرعت مجاز لس‌آنجلس تغییر می‌دهد', 'شهر اوکلند: کاهش سرعت مجاز در محدوده‌های فعالیت تجاری', 'SFMTA (۲۰۲۱): قانون تازه و سرعت مجاز ایمن‌تر در سان‌فرانسیسکو', 'Caltrans: راهنمای تعیین سرعت مجاز کالیفرنیا (۲۰۲۶)', 'SafeTREC دانشگاه برکلی: سامانه‌ی نقشه‌برداری تصادف‌ها (TIMS)', 'شهر وست‌هالیوود: گزارش مطالعه‌ی سرعت ۲۰۲۳، نمونه‌ای از گزارش منتشرشده', 'شهر سن‌لوئیس‌اوبیسپو: خیابان‌های مسکونی با سرعت پیش‌فرض ۲۵ مایل دوباره مطالعه نمی‌شوند', 'Tile2Net، VIDA-NYU (کد)']
+}};
+const SRC_URL = ['https://laist.com/news/transportation/speed-limits-ab-43-los-angeles', 'https://www.oaklandca.gov/Government/Oakland-Improvement-Projects/Lowering-Speed-Limits-in-Business-Activity-Districts', 'https://www.sfmta.com/en/node/25172', 'https://dot.ca.gov/-/media/dot-media/programs/safety-programs/documents/202606-ca-manual-setting-speed-limit-v2--a11y.pdf', 'https://tims.berkeley.edu/', 'https://weho.org/home/showpublisheddocument/58052/638360696003470000', 'https://www.slocity.org/government/department-directory/public-works/programs-and-services/transportation-planning-and-engineering/speed-limits', 'https://github.com/VIDA-NYU/tile2net'];
+const tx = k => T[lang][k] ?? T.en[k];
+const FD = '۰۱۲۳۴۵۶۷۸۹';
+const loc = s => lang === 'fa' ? String(s).replace(/\d/g, d => FD[d]).replace(/(\d|[۰-۹])\.(?=\d|[۰-۹])/g, '$1٫').replace(/,(?=[۰-۹])/g, '٬') : String(s);
+const fmt = (v, d = 0) => { const s = Number(v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); return loc(s.replace(/^-/, '−')); };
+const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
+const FT = () => lang === 'fa' ? ' فوت' : ' ft';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+/* ================= ray geometry (the papers' rule) ================= */
+function castSegs(S, ox, oy, dx, dy, best) {
+  for (let i = 0; i < S.length; i += 4) {
+    const ex = S[i + 2] - S[i], ey = S[i + 3] - S[i + 1], den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const ax = S[i] - ox, ay = S[i + 1] - oy, t = (ax * ey - ay * ex) / den;
+    if (t < 0 || t >= best) continue;
+    const u = (ax * dy - ay * dx) / den;
+    if (u < 0 || u > 1) continue;
+    best = t;
+  }
+  return best;
+}
+function castCircles(C, ox, oy, dx, dy, best) {
+  for (let i = 0; i < C.length; i += 3) {
+    const fx = C[i] - ox, fy = C[i + 1] - oy, r = C[i + 2], tc = fx * dx + fy * dy;
+    if (tc < 0) continue;
+    const d2 = fx * fx + fy * fy - tc * tc;
+    if (d2 > r * r) continue;
+    const t = tc - Math.sqrt(r * r - d2);
+    if (t >= 0 && t < best) best = t;
+  }
+  return best;
+}
+const median = a => { const s = Array.from(a).sort((p, q) => p - q), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+function measurePoint(W, x, y) {
+  const fp = new Float64Array(73), v = new Float64Array(73), cls = new Uint8Array(73);
+  for (let k = 0; k < 73; k++) {
+    const a = PHI[k] * DEG, dx = Math.sin(a), dy = Math.cos(a);
+    const tb = castSegs(W.bS, x, y, dx, dy, MAXLEN); fp[k] = tb;
+    let best = tb, c = tb < MAXLEN ? 1 : 0;
+    const t2 = castSegs(W.cS, x, y, dx, dy, best); if (t2 < best) { best = t2; c = 2; }
+    const t3 = castCircles(W.tC, x, y, dx, dy, best); if (t3 < best) { best = t3; c = 3; }
+    const t4 = castSegs(W.hS, x, y, dx, dy, best); if (t4 < best) { best = t4; c = 4; }
+    v[k] = best; cls[k] = c;
+  }
+  const side = s => Math.min(300, median(PHI.map((p, k) => [p, fp[k]]).filter(([p]) => s < 0 ? p <= -70 : p >= 70).map(q => q[1])));
+  return {fp, v, cls, wl: side(-1), wr: side(1)};
+}
+const theta = (d, R) => { let n = 0; for (let k = 0; k < 73; k++) if (d[k] >= R) n++; return Math.min(180, 2.5 * n); };
+const closedForm = (wl, wr, R) => (Math.asin(Math.min(1, wl / R)) + Math.asin(Math.min(1, wr / R))) / DEG;
+
+/* ================= the illustrative street ================= */
+function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const PRESETS = {
+  p44: {curb: 30, side: 7, setback: 0, lot: 25, gap: 0, miss: 0, floors: 5, style: 'nyc', block: 600, cross: 60, trees: 0, treeW: 3, cars: 0, hedges: 0, limit: 25, two: false, roof: 'flat'},
+  p104: {curb: 30, side: 20, setback: 17, lot: 25, gap: 0, miss: 0, floors: 6, style: 'nyc', block: 600, cross: 60, trees: 0, treeW: 3, cars: 0, hedges: 0, limit: 25, two: false, roof: 'flat'},
+  pwv: {curb: 30, side: 13, setback: 5.8, lot: 25, gap: 0, miss: 0, floors: 5, style: 'nyc', block: 500, cross: 60, trees: 26, treeW: 3, cars: 0.7, hedges: 0, limit: 25, two: false, roof: 'flat'},
+  pres: {curb: 36, side: 9, setback: 22, lot: 50, gap: 12, miss: 0, floors: 1, style: 'ca', block: 600, cross: 50, trees: 40, treeW: 3, cars: 0.35, hedges: 0.3, limit: 25, two: false, roof: 'gable'},
+  part: {curb: 70, side: 10, setback: 30, lot: 90, gap: 30, miss: 0.3, floors: 1, style: 'ca', block: 700, cross: 70, trees: 60, treeW: 3, cars: 0.25, hedges: 0.1, limit: 40, two: true, roof: 'flat'},
+  pmain: {curb: 44, side: 12, setback: 0, lot: 30, gap: 0, miss: 0.05, floors: 2, style: 'ca', block: 450, cross: 60, trees: 30, treeW: 3, cars: 0.85, hedges: 0, limit: 25, two: true, roof: 'flat'}};
+const P = {...PRESETS.pwv, preset: 'pwv', T: 2, R: 80, follow: false, pos: 0.5, depth: 70, storey: 11};
+function makeWorld(p) {
+  const rB = rng(11), rC = rng(23), c = p.curb / 2, wf = c + p.side + p.setback, L = p.block, X = p.cross;
+  const B = [], cars = [], trees = [], hedges = [], bS = [], cS = [], hS = [], tC = [];
+  const rect = (S, x0, x1, y0, y1) => S.push(x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0);
+  for (const k of [-1, 0, 1]) {
+    const by = k * (L + X);
+    for (const s of [-1, 1]) {
+      const n = Math.max(1, Math.round(L / p.lot)), lw = L / n;
+      for (let i = 0; i < n; i++) {
+        const y0 = by + i * lw, y1 = y0 + lw, u1 = rB(), u2 = rB(), u3 = rB(), u4 = rB();
+        if (u1 >= p.miss) {
+          const g = Math.min(p.gap, lw - 6) / 2, fl = Math.max(1, p.floors + (p.floors >= 3 ? Math.round((u2 - 0.5) * 2.4) : 0));
+          const x0 = s > 0 ? wf : -wf - p.depth, x1 = s > 0 ? wf + p.depth : -wf;
+          B.push({x0, x1, y0: y0 + g, y1: y1 - g, h: fl * p.storey + (p.style === 'ca' ? 2 : 4), tint: Math.floor(u3 * 5), fl});
+          rect(bS, x0, x1, y0 + g, y1 - g);
+        }
+        if (u4 < p.hedges && p.setback >= 4) { const hx = s * (c + p.side + 1); hedges.push({x: hx, y0: y0 + 3, y1: y1 - 3}); hS.push(hx, y0 + 3, hx, y1 - 3); }
+      }
+      if (p.trees > 0 && p.side + p.setback >= 3) for (let y = by + p.trees / 2; y < by + L - 4; y += p.trees) { const x = s * (c + Math.min(2.5, (p.side + p.setback) / 2)); trees.push({x, y}); tC.push(x, y, p.treeW / 2); }
+      for (let y = by + 26; y <= by + L - 26; y += 22) {
+        const u = rC(), col = rC();
+        if (u < p.cars) { const x0 = s > 0 ? c - 7 : -c + 1, x1 = x0 + 6; cars.push({x0, x1, y0: y - 7.5, y1: y + 7.5, col: Math.floor(col * 6)}); rect(cS, x0, x1, y - 7.5, y + 7.5); }
+      }
+    }
+  }
+  return {c, wf, L, X, B, cars, trees, hedges, bS, cS, hS, tC};
+}
+let W = makeWorld(P), M = null, SEG = null;
+
+/* ================= three.js scene ================= */
+const host = $('scene'), rlab = $('rlab');
+let mode = 'street', view = '3d', driving = false, last = 0;
+function init3D() {
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+host.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xdfe6ea, 1100, 3200);
+const cam = new THREE.PerspectiveCamera(42, 1, 0.5, 8000);
+const ctl = new OrbitControls(cam, renderer.domElement);
+ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * 0.485; ctl.minDistance = 40; ctl.maxDistance = 2200;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb7b0a2, 1.75));
+const sun = new THREE.DirectionalLight(0xfff3df, 2.1); sun.position.set(-380, 620, 260); sun.castShadow = true;
+Object.assign(sun.shadow.camera, {left: -900, right: 900, top: 900, bottom: -900, near: 10, far: 2200});
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; scene.add(sun, sun.target);
+const V3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);           /* plan (x east, y = travel) to three (y up) */
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const lam = c => new THREE.MeshLambertMaterial({color: c});
+const MAT = {ground: lam('#d9d4c8'), asphalt: lam('#55585d'), walk: lam('#cdc9c0'), curb: lam('#e6e2da'), lawn: lam('#93b56f'), yellow: lam('#e9b824'), white: lam('#f1f0ea'),
+  roof: lam('#8a8781'), tile: lam('#b4633f'), trunk: lam('#6b5140'), crown: new THREE.MeshLambertMaterial({color: '#5d8c4c', flatShading: true}), bush: new THREE.MeshLambertMaterial({color: '#4f7f3f', flatShading: true}),
+  hedge: lam('#4c7a3a'), post: lam('#9aa0a6'), foot: lam('#59606b'), drv: lam('#1f5fae'), glass: lam('#2b333c'), teal: lam('#2aa198'), line: lam('#1f5fae')};
+const CARC = ['#41546d', '#bfc0bb', '#7a3030', '#2e2f33', '#dcd8ce', '#5e6e50'].map(lam);
+function facadeTex() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#e9e9e9'; g.fillRect(12, 14, 40, 38);
+  g.fillStyle = '#5b6672'; g.fillRect(15, 17, 34, 32); g.fillStyle = '#7d8995'; g.fillRect(15, 17, 34, 7);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const FTEX = facadeTex();
+const TINTS = {nyc: ['#b8664b', '#9d5744', '#cdbda4', '#938e88', '#b38d6e'], ca: ['#efe2cf', '#e8d4be', '#f3ede3', '#dbc6af', '#eadccb']};
+const FMAT = {}; for (const k in TINTS) FMAT[k] = TINTS[k].map(c => new THREE.MeshLambertMaterial({color: c, map: FTEX}));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), MAT.ground); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const city = new THREE.Group(), objs = new THREE.Group(), raysG = new THREE.Group(); scene.add(city, objs, raysG);
+let bMeshes = [], gables = [], walkMeshes = [], lawnMeshes = [], centerLine = null, own = [];
+function box(mat, x0, x1, y0, y1, h0, h1, shadow = true) {
+  const m = new THREE.Mesh(BOX, mat); m.scale.set(Math.abs(x1 - x0), h1 - h0, Math.abs(y1 - y0)); m.position.set((x0 + x1) / 2, (h0 + h1) / 2, -(y0 + y1) / 2);
+  m.castShadow = shadow; m.receiveShadow = true; return m;
+}
+function bldGeo(w, h, d) {
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, span = [d, d, 0, 0, w, w];
+  for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const i = f * 4 + v; if (f === 2 || f === 3) uv.setXY(i, 0.02, 0.02); else uv.setXY(i, uv.getX(i) * span[f] / 13, uv.getY(i) * h / 11); }
+  uv.needsUpdate = true; own.push(g); return g;
+}
+function signTex(v) {
+  const cv = document.createElement('canvas'); cv.width = 200; cv.height = 250; const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 200, 250); g.strokeStyle = '#111'; g.lineWidth = 9; g.beginPath(); g.roundRect(10, 10, 180, 230, 16); g.stroke();
+  g.fillStyle = '#111'; g.textAlign = 'center'; g.font = '800 40px Overpass, Arial, sans-serif'; g.fillText('SPEED', 100, 62); g.fillText('LIMIT', 100, 106);
+  g.font = '800 104px Overpass, Arial, sans-serif'; g.fillText(String(v), 100, 212);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; own.push(t); return t;
+}
+function buildCity() {
+  for (const g of own) g.dispose(); own = [];
+  for (const m of city.children) if (m.material && m.material.userData && m.material.userData.own) m.material.dispose();
+  city.clear(); objs.clear(); bMeshes = []; gables = []; walkMeshes = []; lawnMeshes = [];
+  const {c, wf, L, X} = W, far = wf + P.depth + 300, y0 = -L - X - 400, y1 = 2 * L + 2 * X + 400;
+  city.add(box(MAT.asphalt, -c, c, y0, y1, 0, 0.3, false));
+  for (const k of [-2, -1, 0, 1]) { const ys = k * (L + X) + L; city.add(box(MAT.asphalt, -far, far, ys, ys + X, 0, 0.31, false));
+    for (let i = 0; i < 9; i++) { const x = -c + 2 + i * (2 * c - 4) / 8.5; city.add(box(MAT.white, x, x + Math.min(3, c / 5), ys + 4, ys + 14, 0.31, 0.36, false)); } }
+  for (const k of [-1, 0, 1]) {
+    const by = k * (L + X);
+    for (const s of [-1, 1]) {
+      const a = s * c, b = s * (c + P.side), e = s * wf;
+      if (P.side > 0) { const m = box(MAT.walk, Math.min(a, b), Math.max(a, b), by, by + L, 0, 0.55, false); walkMeshes.push(m); city.add(m); }
+      city.add(box(MAT.curb, a - s * 0.5, a + s * 0.0, by, by + L, 0, 0.6, false));
+      if (P.setback > 0.5) { const m = box(P.style === 'ca' ? MAT.lawn : MAT.walk, Math.min(b, e), Math.max(b, e), by, by + L, 0, 0.45, false); lawnMeshes.push(m); city.add(m); }
+      if (P.two) for (const dx of [-0.45, 0.45]) city.add(box(MAT.yellow, dx - 0.25, dx + 0.25, by + 2, by + L - 2, 0.3, 0.34, false));
+    }
+  }
+  for (const b of W.B) {
+    const mats = FMAT[P.style], fm = mats[b.tint % mats.length];
+    const g = bldGeo(Math.abs(b.x1 - b.x0), b.h, b.y1 - b.y0);
+    const m = new THREE.Mesh(g, [fm, fm, MAT.roof, MAT.roof, fm, fm]);
+    m.position.set((b.x0 + b.x1) / 2, b.h / 2, -(b.y0 + b.y1) / 2); m.castShadow = m.receiveShadow = true; m.userData = {h: b.h, mats: m.material};
+    bMeshes.push(m); city.add(m);
+    if (P.roof === 'gable' && b.fl <= 2) {
+      const w = Math.abs(b.x1 - b.x0), d = b.y1 - b.y0, sh = new THREE.Shape(); sh.moveTo(-d / 2 - 1, 0); sh.lineTo(d / 2 + 1, 0); sh.lineTo(0, Math.min(12, d * 0.35)); sh.closePath();
+      const rg = new THREE.ExtrudeGeometry(sh, {depth: w + 2, bevelEnabled: false}); own.push(rg);
+      const r = new THREE.Mesh(rg, MAT.tile); r.rotation.y = Math.PI / 2; r.position.set(Math.min(b.x0, b.x1) - 1, b.h, -(b.y0 + b.y1) / 2); r.castShadow = true; r.userData = {h: b.h};
+      gables.push(r); city.add(r);
+    }
+  }
+  const lineG = new THREE.Group(); for (const k of [-1, 0, 1]) { const by = k * (L + X); lineG.add(box(MAT.line, -0.7, 0.7, by, by + L, 0.3, 0.42, false)); } lineG.visible = false; centerLine = lineG; city.add(lineG);
+  const post = box(MAT.post, c + 1.2, c + 1.6, 40, 40.4, 0, 9); city.add(post);
+  const sm = new THREE.MeshLambertMaterial({map: signTex(P.limit)}); sm.userData = {own: true};
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3), sm); own.push(sign.geometry); sign.position.set(c + 1.4, 8.6, -39.7); city.add(sign);
+  /* things the maps leave out */
+  const TR = new THREE.CylinderGeometry(0.7, 0.95, 12, 7), CR = new THREE.IcosahedronGeometry(8.5, 1), BU = new THREE.IcosahedronGeometry(1, 1); own.push(TR, CR, BU);
+  for (const t of W.trees) {
+    const tr = new THREE.Mesh(TR, MAT.trunk); tr.position.copy(V3(t.x, t.y, 6)); tr.castShadow = true; objs.add(tr);
+    const cr = new THREE.Mesh(CR, MAT.crown); cr.position.copy(V3(t.x, t.y, 19)); cr.scale.set(1, 0.8, 1); cr.castShadow = true; objs.add(cr);
+    if (P.treeW > 2.2) { const bu = new THREE.Mesh(BU, MAT.bush); const r = P.treeW / 2; bu.scale.set(r, 3.2, r); bu.position.copy(V3(t.x, t.y, 4.6)); bu.castShadow = true; objs.add(bu); }
+  }
+  for (const k of W.cars) {
+    const cm = CARC[k.col];
+    objs.add(box(cm, k.x0, k.x1, k.y0, k.y1, 0.9, 3.5));
+    objs.add(box(MAT.glass, k.x0 + 0.5, k.x1 - 0.5, k.y0 + 3.5, k.y1 - 4, 3.5, 4.9));
+  }
+  for (const h of W.hedges) objs.add(box(MAT.hedge, h.x - 0.8, h.x + 0.8, h.y0, h.y1, 0, 4.8));
+  const cy = W.L / 2; sun.target.position.set(0, 0, -cy); sun.position.set(-380, 620, -cy + 260);
+  applyMode(true);
+}
+/* the driver */
+const car = new THREE.Group();
+car.add(box(MAT.drv, -3, 3, -7, 7, 0.9, 3.6)); car.add(box(MAT.glass, -2.6, 2.6, -3.5, 3.2, 3.6, 5.1));
+scene.add(car);
+/* rays: flat ribbons on the road, so they read in every view */
+let RW = 0.55; const rayPos = new Float32Array(73 * 4 * 3), rayCol = new Float32Array(73 * 4 * 3), rayIdx = [];
+for (let k = 0; k < 73; k++) { const o = k * 4; rayIdx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+const rayGeo = new THREE.BufferGeometry(); rayGeo.setAttribute('position', new THREE.BufferAttribute(rayPos, 3)); rayGeo.setAttribute('color', new THREE.BufferAttribute(rayCol, 3)); rayGeo.setIndex(rayIdx);
+const rayMesh = new THREE.Mesh(rayGeo, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4}));
+rayMesh.renderOrder = 3; raysG.add(rayMesh);
+const fanPos = new Float32Array(72 * 9), fanCol = new Float32Array(72 * 9);
+const fanGeo = new THREE.BufferGeometry(); fanGeo.setAttribute('position', new THREE.BufferAttribute(fanPos, 3)); fanGeo.setAttribute('color', new THREE.BufferAttribute(fanCol, 3));
+const fanMesh = new THREE.Mesh(fanGeo, new THREE.MeshBasicMaterial({vertexColors: true, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2}));
+fanMesh.renderOrder = 2; raysG.add(fanMesh);
+let arc = null; const ARCM = new THREE.LineDashedMaterial({color: 0x15171a, dashSize: 4, gapSize: 3});
+const C3 = {}; for (const k in COL) C3[k] = new THREE.Color(COL[k]);
+const CLS3 = [C3.grey, C3.grey, C3.violet, C3.green, C3.ochre];
+let mapK = 1;
+function drawRays() {
+  const x = 0, y = P.pos * W.L, h = 0.75, R = P.R, useView = mode === 'street';
+  RW = view === 'eye' ? 0.1 : 0.55; fanMesh.material.opacity = view === 'eye' ? 0.1 : 0.26;
+  for (let k = 0; k < 73; k++) {
+    const a = PHI[k] * DEG, dx = Math.sin(a), dy = Math.cos(a), d = useView ? M.v[k] : M.fp[k], L = Math.min(d, 1100);
+    const col = d >= R ? C3.red : useView ? CLS3[M.cls[k]] : C3.grey;
+    const nx = dy * RW, ny = -dx * RW, ex = x + dx * L, ey = y + dy * L, o = k * 12;
+    rayPos.set([x + nx, h, -(y + ny), x - nx, h, -(y - ny), ex + nx, h, -(ey + ny), ex - nx, h, -(ey - ny)], o);
+    for (let j = 0; j < 4; j++) rayCol.set([col.r, col.g, col.b], o + j * 3);
+  }
+  rayGeo.attributes.position.needsUpdate = rayGeo.attributes.color.needsUpdate = true; rayGeo.computeBoundingSphere();
+  let n = 0;
+  for (let k = 0; k < 72; k++) {
+    const d1 = useView ? M.v[k] : M.fp[k], d2 = useView ? M.v[k + 1] : M.fp[k + 1];
+    let col = null;
+    if (d1 >= R && d2 >= R) col = C3.red;
+    else if (useView && M.fp[k] >= R && M.fp[k + 1] >= R && M.cls[k] === M.cls[k + 1] && M.cls[k] > 1) col = CLS3[M.cls[k]];
+    if (!col) continue;
+    const a1 = PHI[k] * DEG, a2 = PHI[k + 1] * DEG;
+    fanPos.set([x, 0.5, -y, x + R * Math.sin(a1), 0.5, -(y + R * Math.cos(a1)), x + R * Math.sin(a2), 0.5, -(y + R * Math.cos(a2))], n * 9);
+    for (let j = 0; j < 3; j++) fanCol.set([col.r, col.g, col.b], n * 9 + j * 3);
+    n++;
+  }
+  fanGeo.setDrawRange(0, n * 3); fanGeo.attributes.position.needsUpdate = fanGeo.attributes.color.needsUpdate = true; fanGeo.computeBoundingSphere();
+  if (arc) { raysG.remove(arc); arc.geometry.dispose(); }
+  const pts = []; for (let i = 0; i <= 72; i++) { const a = (-90 + 180 * i / 72) * DEG; pts.push(V3(x + R * Math.sin(a), y + R * Math.cos(a), 0.9)); }
+  arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ARCM); arc.computeLineDistances(); raysG.add(arc);
+  car.position.copy(V3(0, y - 8, 0));
+}
+function applyMode(instant) {
+  const target = mode === 'map' ? 0.02 : 1;
+  const step = () => {
+    mapK += (target - mapK) * (instant ? 1 : 0.16); if (Math.abs(target - mapK) < 0.01) mapK = target;
+    for (const m of bMeshes) { m.scale.y = mapK; m.position.y = m.userData.h * mapK / 2; m.material = mapK < 0.5 ? MAT.foot : m.userData.mats; }
+    for (const r of gables) r.visible = mapK > 0.6;
+    objs.visible = mapK > 0.5; car.visible = true;
+    for (const w of walkMeshes) w.material = mapK < 0.5 ? MAT.teal : MAT.walk;
+    for (const l of lawnMeshes) l.visible = mapK > 0.5;
+    if (centerLine) centerLine.visible = mapK < 0.5;
+    if (mapK !== target) requestAnimationFrame(step);
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) instant = true;
+  step();
+  $('maplg').style.display = mode === 'map' ? 'block' : 'none';
+}
+function setView(v) {
+  view = v; for (const [id, k] of [['v3d', '3d'], ['veye', 'eye'], ['vplan', 'plan']]) $(id).setAttribute('aria-pressed', v === k);
+  const y = P.pos * W.L;
+  ctl.enabled = v !== 'eye'; ctl.enableRotate = v === '3d'; cam.up.set(0, 1, 0); cam.fov = v === 'eye' ? 62 : 42;
+  if (v === '3d') { ctl.target.copy(V3(0, y + 55, 0)); cam.position.copy(V3(-55, y - 135, Math.max(230, W.wf * 4.2))); }
+  if (v === 'plan') { cam.up.set(0, 0, -1); ctl.target.copy(V3(0, y + 90, 0)); cam.position.copy(V3(0, y + 89.9, Math.max(520, W.wf * 7))); }
+  cam.updateProjectionMatrix(); ctl.update(); if (M) drawRays();
+}
+function resize() { const w = host.clientWidth, h = host.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const roScene = new ResizeObserver(resize); roScene.observe(host);
+const tmpV = new THREE.Vector3();
+function loop(t) {
+  if (driving) {
+    const dt = last ? Math.min(0.05, (t - last) / 1000) : 0; last = t;
+    P.pos += P.limit * 5280 / 3600 * dt / W.L; if (P.pos > 0.95) P.pos = 0.05;
+    $('pos').value = P.pos; $('poso').textContent = fmt(P.pos * 100) + '%'; updatePoint();
+  }
+  if (view === 'eye') { const y = P.pos * W.L; cam.position.copy(V3(0, y, 3.5)); cam.lookAt(V3(0, y + 160, 2.2)); } else ctl.update();
+  renderer.render(scene, cam);
+  const y = P.pos * W.L; tmpV.copy(V3(P.R * Math.sin(55 * DEG), y + P.R * Math.cos(55 * DEG), 1)).project(cam);
+  if (tmpV.z < 1 && Math.abs(tmpV.x) < 1 && Math.abs(tmpV.y) < 1) { rlab.style.display = 'block'; rlab.style.left = (tmpV.x + 1) / 2 * host.clientWidth + 'px'; rlab.style.top = (1 - tmpV.y) / 2 * host.clientHeight + 'px'; } else rlab.style.display = 'none';
+  requestAnimationFrame(loop);
+}
+let down = null; const rc = new THREE.Raycaster();
+renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || view === 'eye') return;
+  const r = renderer.domElement.getBoundingClientRect(); rc.setFromCamera({x: (e.clientX - r.left) / r.width * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1}, cam);
+  const hit = rc.intersectObject(ground)[0]; if (!hit) return;
+  const yy = -hit.point.z / W.L; if (Math.abs(hit.point.x) < W.c && yy > 0.03 && yy < 0.97) { P.pos = yy; $('pos').value = yy; updatePoint(); }
+});
+
+return {buildCity, drawRays, applyMode, setView, loop};
+}
+let G = null;
+try { if (THREE) G = init3D(); } catch (e) { console.warn('3D view could not start', e); G = null; }
+if (!G) host.insertAdjacentHTML('beforeend', '<p id="no3d" style="position:absolute;inset:auto 16px 50% 16px;text-align:center;color:#15171a;font-size:16px"></p>');
+const buildCity = () => G && G.buildCity(), drawRays = () => G && G.drawRays(), applyMode = i => G ? G.applyMode(i) : ($('maplg').style.display = mode === 'map' ? 'block' : 'none');
+const setView = v => { view = v; for (const [id, k] of [['v3d', '3d'], ['veye', 'eye'], ['vplan', 'plan']]) $(id).setAttribute('aria-pressed', v === k); if (G) G.setView(v); };
+
+/* ================= readings ================= */
+const SAMP = [0.3, 0.4, 0.5, 0.6, 0.7];
+function updateSegment() { SEG = SAMP.map(f => measurePoint(W, 0, f * W.L)); }
+function updatePoint() {
+  M = measurePoint(W, 0, P.pos * W.L); drawRays();
+  const R = P.R, th = theta(M.fp, R), tv = theta(M.v, R), n0 = M.fp.filter(d => d >= R).length, n1 = M.v.filter((d, k) => d < R && M.fp[k] >= R).length;
+  $('rth').textContent = fmt(th, 1) + '°'; $('rvw').textContent = fmt(tv, 1) + '°';
+  $('rthc').textContent = fmt(closedForm(M.wl, M.wr, R), 1) + '°';
+  $('rwalls').textContent = `${fmt(M.wl, 1)} / ${fmt(M.wr, 1)}${FT()}`;
+  $('rmiss').textContent = n0 ? fmt(100 * n1 / n0, 0) + '%' : '–';
+  const segFp = median(SEG.map(s => theta(s.fp, R)));
+  $('rseg').textContent = fmt(segFp, 1) + '°';
+  rlab.textContent = 'R = ' + fmt(R) + (lang === 'fa' ? ' فوت' : ' ft');
+}
+function updateLook() {
+  const v = P.R / P.T * FPS2MPH;
+  $('rlook').textContent = fmt(P.R) + FT(); $('rlook2').textContent = fill(tx(P.follow ? 'lookSign' : 'lookHand'), {v: fmt(P.follow ? P.limit : v, P.follow ? 0 : 1), T: fmt(P.T, 1)});
+  $('rsign').textContent = fmt(P.limit) + (lang === 'fa' ? ' مایل بر ساعت' : ' mph'); $('signv').textContent = P.limit;
+  $('rroad').textContent = fmt(P.curb, 0) + ' / ' + fmt(2 * W.wf, 0) + FT();
+}
+function updateAll(rebuild) {
+  if (rebuild) { W = makeWorld(P); buildCity(); updateSegment(); }
+  updatePoint(); updateLook(); syncCtl(); drawProfile(); drawXsec(); drawForest();
+}
+
+/* ================= controls ================= */
+const SL = {
+  gshape: [['curb', 16, 90, 1, 'ft'], ['side', 0, 25, 0.5, 'ft'], ['setback', 0, 60, 0.5, 'ft'], ['lot', 15, 120, 5, 'ft'], ['gap', 0, 40, 1, 'ft'], ['miss', 0, 0.6, 0.05, '%'], ['floors', 1, 20, 1, '']],
+  glook: [['T', 1, 4, 0.5, 's'], ['R', 20, 300, 1, 'ft']],
+  gobj: [['trees', 0, 80, 2, 'ft0'], ['treeW', 1, 10, 0.5, 'ft'], ['cars', 0, 1, 0.05, '%'], ['hedges', 0, 1, 0.05, '%']],
+  gdrive: [['pos', 0.03, 0.97, 0.005, 'pos']]};
+$('glook').insertAdjacentHTML('beforeend', '<div id="gdrive" style="margin-top:10px;border-top:1px solid var(--rule);padding-top:8px"><div class="gl" data-i="gDrive"></div></div>');
+for (const g in SL) {
+  const html = SL[g].map(([k, a, b, s]) => `<div class="ctl"><label for="${k}"><span data-i="${k}"></span><output id="${k}o"></output></label><input id="${k}" type="range" min="${a}" max="${b}" step="${s}"></div>`).join('');
+  if (g === 'gdrive') $(g).querySelector('.gl').insertAdjacentHTML('afterend', html); else if (g === 'glook') $('gdrive').insertAdjacentHTML('beforebegin', html); else $(g).insertAdjacentHTML('beforeend', html);
+}
+$('glook').querySelector('#gdrive').insertAdjacentHTML('beforebegin', '<div class="chips" style="margin-top:6px"><button class="btn" id="follow" aria-pressed="false" data-i="follow"></button></div>');
+$('gdrive').insertAdjacentHTML('beforeend', '<div class="chips" style="margin-top:8px"><button class="btn" id="drive" aria-pressed="false" data-i="drive"></button></div><p class="note" data-i="hint"></p>');
+const unitTxt = (u, v) => {
+  if (u === 'ft') return fmt(v, v % 1 ? 1 : 0) + FT();
+  if (u === 'ft0') return v > 0 ? fmt(v) + FT() : tx('none');
+  if (u === '%') return fmt(v * 100) + '%';
+  if (u === 's') return fmt(v, 1) + (lang === 'fa' ? ' ثانیه' : ' s');
+  if (u === 'pos') return fmt(v * 100) + '%';
+  return fmt(v);
+};
+function syncCtl() {
+  for (const g in SL) for (const [k, , , , u] of SL[g]) { const el = $(k); if (+el.value !== P[k]) el.value = P[k]; $(k + 'o').textContent = unitTxt(u, P[k]); }
+  $('follow').setAttribute('aria-pressed', P.follow);
+  $('limits').innerHTML = [20, 25, 30, 35, 40, 45].map(v => `<button class="btn" data-l="${v}" aria-pressed="${v === P.limit}">${fmt(v)}</button>`).join('');
+  $('presets').innerHTML = Object.keys(PRESETS).map(k => `<button class="btn" data-p="${k}" aria-pressed="${k === P.preset}">${esc(tx('pr')[k])}</button>`).join('');
+}
+const REBUILD = new Set(['curb', 'side', 'setback', 'lot', 'gap', 'miss', 'floors', 'trees', 'treeW', 'cars', 'hedges']);
+let pend = 0;
+$('ctrls').addEventListener('input', e => {
+  const k = e.target.id; if (!(k in P)) return;
+  P[k] = +e.target.value;
+  if (k === 'R') P.follow = false;
+  if (k === 'T' && P.follow) P.R = Math.round(P.limit * 5280 / 3600 * P.T);
+  if (REBUILD.has(k)) { P.preset = null; cancelAnimationFrame(pend); pend = requestAnimationFrame(() => updateAll(true)); return; }
+  if (k === 'pos') { updatePoint(); syncCtl(); return; }
+  updateAll(false);
+});
+$('ctrls').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.p) { Object.assign(P, PRESETS[b.dataset.p], {preset: b.dataset.p}); if (P.follow) P.R = Math.round(P.limit * 5280 / 3600 * P.T); updateAll(true); setView(view); }
+  else if (b.dataset.l) { P.limit = +b.dataset.l; if (P.follow) P.R = Math.round(P.limit * 5280 / 3600 * P.T); buildCity(); updateAll(false); }
+  else if (b.id === 'follow') { P.follow = !P.follow; if (P.follow) P.R = Math.round(P.limit * 5280 / 3600 * P.T); updateAll(false); }
+  else if (b.id === 'drive') {
+    driving = !driving; last = 0; b.setAttribute('aria-pressed', driving); b.textContent = tx(driving ? 'stop' : 'drive');
+  }
+});
+for (const [id, v] of [['v3d', '3d'], ['veye', 'eye'], ['vplan', 'plan']]) $(id).addEventListener('click', () => setView(v));
+for (const [id, m] of [['mstreet', 'street'], ['mmap', 'map']]) $(id).addEventListener('click', () => { mode = m; $('mstreet').setAttribute('aria-pressed', m === 'street'); $('mmap').setAttribute('aria-pressed', m === 'map'); applyMode(false); drawRays(); });
+$('tolayers').addEventListener('click', () => { $('mmap').click(); $('builder').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); });
+$('tores').addEventListener('click', () => { $('mstreet').click(); document.querySelector('[data-p="pres"]').click(); $('builder').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); });
+
+/* ================= profile chart: θ against R ================= */
+const T7 = {R: [30, 40, 60, 80, 100, 120, 160, 200, 240], loc: [162.8, 123.5, 85.1, 67.0, 56.2, 48.8, 37.9, 30.2, 25.3], ave: [177.5, 164.5, 124.2, 99.8, 85.6, 75.7, 62.0, 50.1, 41.2]};
+const probe = document.createElement('span'); probe.style.display = 'none'; document.body.append(probe);
+const css = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
+let profX = null, profHover = null;
+function drawProfile() {
+  const host2 = $('prof'), svg = host2.querySelector('svg'), Wd = host2.clientWidth, H = host2.clientHeight; if (!Wd || !SEG) return;
+  const m = {l: 44, r: 14, t: 34, b: 40}, x0 = 20, x1 = 300, X = r => m.l + (r - x0) / (x1 - x0) * (Wd - m.l - m.r), Y = v => m.t + (1 - v / 182.5) * (H - m.t - m.b);
+  const Rs = []; for (let r = x0; r <= x1; r += 5) Rs.push(r);
+  const fpL = Rs.map(r => median(SEG.map(s => theta(s.fp, r)))), vL = Rs.map(r => median(SEG.map(s => theta(s.v, r))));
+  profX = {Rs, fpL, vL, X, Y, m, Wd, H};
+  const narrow = Wd < 520, ticks = narrow ? [40, 120, 200, 280] : [40, 80, 120, 160, 200, 240, 280];
+  const path = arr => arr.map((v, i) => (i ? 'L' : 'M') + X(Rs[i]).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
+  const same = vL.every((v, i) => v === fpL[i]);
+  let s = [0, 45, 90, 135, 180].map(v => `<line x1="${m.l}" x2="${Wd - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--rule')}"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${loc(v)}</text>`).join('');
+  s += ticks.map(r => `<text x="${X(r)}" y="${H - m.b + 18}" text-anchor="middle">${loc(r)}</text><text x="${X(r)}" y="${m.t - 10}" text-anchor="middle">${fmt(r / P.T * FPS2MPH)}</text>`).join('');
+  s += `<text x="${Wd - m.r}" y="${H - 4}" text-anchor="end">${esc(tx('axR'))}</text><text x="${Wd - m.r}" y="${m.t - 24}" text-anchor="end">${esc(tx('axV'))} = ${fmt(P.T, 1)}${lang === 'fa' ? ' ثانیه' : ' s'}</text><text x="${m.l - 8}" y="${m.t - 10}" text-anchor="end">${esc(tx('axT'))}</text>`;
+  s += `<line x1="${X(P.R)}" x2="${X(P.R)}" y1="${m.t}" y2="${H - m.b}" stroke="${css('--blue')}" stroke-width="2"/>`;
+  if (!same) s += `<path d="${path(vL)}" fill="none" stroke="${css('--ink')}" stroke-width="2" stroke-linejoin="round"/>`;
+  s += `<path d="${path(fpL)}" fill="none" stroke="${css('--red')}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  s += T7.R.map((r, i) => `<circle cx="${X(r)}" cy="${Y(T7.loc[i])}" r="4.5" fill="${css('--bg')}" stroke="${css('--ink2')}" stroke-width="2"/><rect x="${X(r) - 4.5}" y="${Y(T7.ave[i]) - 4.5}" width="9" height="9" fill="${css('--ink2')}" stroke="${css('--bg')}" stroke-width="1.5"/>`).join('');
+  s += `<line id="pcross" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="${css('--ink2')}" stroke-width="1" visibility="hidden"/>`;
+  svg.innerHTML = s;
+  $('plg').innerHTML = [[css('--red'), 'lg1', 'line'], ...(same ? [] : [[css('--ink'), 'lg2', 'line']]), [css('--ink2'), 'lg3', 'circ'], [css('--ink2'), 'lg4', 'sq'], [css('--blue'), 'lg5', 'line']]
+    .map(([c, k, t]) => `<span>${t === 'line' ? `<i class="lk" style="border-color:${c}"></i>` : t === 'circ' ? `<i class="mk" style="border:2px solid ${c}"></i>` : `<i class="mk" style="background:${c};border-radius:1px"></i>`}${esc(tx(k))}</span>`).join('');
+}
+$('prof').addEventListener('pointermove', e => {
+  if (!profX) return; const {Rs, fpL, vL, X, m, Wd} = profX, b = $('prof').getBoundingClientRect(), px = e.clientX - b.left;
+  if (px < m.l || px > Wd - m.r) { $('ptip').style.display = 'none'; return; }
+  let i = 0; for (let j = 1; j < Rs.length; j++) if (Math.abs(X(Rs[j]) - px) < Math.abs(X(Rs[i]) - px)) i = j;
+  const cl = $('pcross'); cl.setAttribute('x1', X(Rs[i])); cl.setAttribute('x2', X(Rs[i])); cl.setAttribute('visibility', 'visible');
+  profHover = Rs[i]; const ti = T7.R.indexOf(Rs[i]), tip = $('ptip');
+  tip.innerHTML = `R = ${fmt(Rs[i])}${FT()} (${fmt(Rs[i] / P.T * FPS2MPH)} ${lang === 'fa' ? 'مایل' : 'mph'})<br><b>${fmt(fpL[i], 1)}°</b> ${esc(tx('lg1'))}` + (vL[i] !== fpL[i] ? `<br><b>${fmt(vL[i], 1)}°</b> ${esc(tx('lg2'))}` : '') + (ti >= 0 ? `<br><b>${fmt(T7.loc[ti], 1)}°</b> ${esc(tx('lg3'))}<br><b>${fmt(T7.ave[ti], 1)}°</b> ${esc(tx('lg4'))}` : '');
+  tip.style.display = 'block'; const tw = tip.offsetWidth; tip.style.left = Math.min(Wd - tw - 4, Math.max(4, X(Rs[i]) + 12)) + 'px'; tip.style.top = '40px';
+});
+$('prof').addEventListener('pointerleave', () => { profHover = null; $('ptip').style.display = 'none'; const cl = $('pcross'); if (cl) cl.setAttribute('visibility', 'hidden'); });
+$('prof').addEventListener('click', () => { if (!profX || profHover == null) return; P.R = profHover; P.follow = false; updateAll(false); });
+const roProf = new ResizeObserver(() => drawProfile()); roProf.observe($('prof'));
+
+/* ================= cross-section: road against room ================= */
+function drawXsec() {
+  const hostX = $('xsec'), svg = hostX.querySelector('svg'), Wd = hostX.clientWidth, H = hostX.clientHeight; if (!Wd) return;
+  const c = P.curb / 2, wf = W.wf, span = wf + 26, s = (Wd - 16) / (2 * span), cx = Wd / 2, base = H - 28, X = x => cx + x * s;
+  const hb = Math.min(H - 110, P.floors * 11 * s * 0.9 + 20);
+  let g = `<line x1="0" x2="${Wd}" y1="${base}" y2="${base}" stroke="${css('--rule')}"/>`;
+  g += `<rect x="${X(-c)}" y="${base - 5}" width="${2 * c * s}" height="5" fill="#55585d"/>`;
+  for (const sd of [-1, 1]) {
+    const a = X(sd * c), b = X(sd * (c + P.side)), e = X(sd * wf), o = X(sd * (wf + 26));
+    if (P.side > 0) g += `<rect x="${Math.min(a, b)}" y="${base - 8}" width="${Math.abs(b - a)}" height="8" fill="#cdc9c0"/>`;
+    if (P.setback > 0.5) g += `<rect x="${Math.min(b, e)}" y="${base - 6}" width="${Math.abs(e - b)}" height="6" fill="#93b56f"/>`;
+    g += `<rect x="${Math.min(e, o)}" y="${base - hb}" width="${Math.abs(o - e)}" height="${hb}" fill="${P.style === 'ca' ? '#e3d3bd' : '#b8664b'}"/>`;
+    if (P.trees > 0) g += `<line x1="${X(sd * (c + 2.5))}" x2="${X(sd * (c + 2.5))}" y1="${base - 8}" y2="${base - 34}" stroke="#6b5140" stroke-width="3"/><circle cx="${X(sd * (c + 2.5))}" cy="${base - 44}" r="${Math.max(6, 8 * s)}" fill="#5d8c4c"/>`;
+  }
+  const dim = (xa, xb, y, label, col) => `<line x1="${xa}" x2="${xb}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="2"/><line x1="${xa}" x2="${xa}" y1="${y - 6}" y2="${y + 6}" stroke="${col}" stroke-width="2"/><line x1="${xb}" x2="${xb}" y1="${y - 6}" y2="${y + 6}" stroke="${col}" stroke-width="2"/><text x="${(xa + xb) / 2}" y="${y - 8}" text-anchor="middle" style="fill:${css('--ink')};font-weight:700">${label}</text>`;
+  g += dim(X(-c), X(c), base - 30, `${esc(tx('xRoad'))} ${fmt(P.curb)}${FT()}`, css('--ink2'));
+  g += dim(X(-wf), X(wf), base - hb - 16 > 24 ? base - hb - 16 : 26, `${esc(tx('xRoom'))} ${fmt(2 * wf, 0)}${FT()}`, css('--red'));
+  svg.innerHTML = g;
+}
+const roX = new ResizeObserver(() => drawXsec()); roX.observe($('xsec'));
+const CV = [0.114, 0.161, 0.696, 0.846, 0.918, 0.952];
+function drawCV() { $('cvbars').innerHTML = CV.map((v, i) => `<div class="bar${i === 4 ? ' hi' : ''}"><span>${esc(tx('cv')[i])}</span><span class="tr"><i style="width:${v * 100}%"></i></span><b>${fmt(v, 3)}</b></div>`).join(''); }
+
+/* ================= photo check: the real ray table ================= */
+let ckState = 'loading', PAN = null, ckR = 80, selK = '249_0_2', JIT = null, scMap = null;
+const GRP = [null, 'lgB', 'lgV', 'lgG', 'lgF'];
+const gcol = b => [css('--red'), css('--grey'), css('--violet'), css('--green'), css('--ochre'), css('--grey')][b];
+const th2 = (a, R) => { let n = 0; for (const v of a) if (v >= R) n++; return 2.5 * n; };
+function ranks(a) { const idx = a.map((v, i) => [v, i]).sort((p, q) => p[0] - q[0]), r = new Array(a.length); for (let i = 0; i < idx.length;) { let j = i; while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++; for (let k = i; k <= j; k++) r[idx[k][1]] = (i + j) / 2 + 1; i = j + 1; } return r; }
+function pearson(x, y) { const n = x.length, mx = x.reduce((s, v) => s + v, 0) / n, my = y.reduce((s, v) => s + v, 0) / n; let a = 0, b = 0, c = 0; for (let i = 0; i < n; i++) { const p = x[i] - mx, q = y[i] - my; a += p * q; b += p * p; c += q * q; } return a / Math.sqrt(b * c); }
+function ckStats(R) {
+  const tf = PAN.map(p => th2(p.f, R)), ti = PAN.map(p => th2(p.i, R));
+  let open = 0, blk = 0; const comp = [0, 0, 0, 0, 0, 0];
+  for (const p of PAN) for (let k = 0; k < 73; k++) if (p.f[k] >= R) { open++; if (p.i[k] < R) { blk++; comp[p.b[k]]++; } }
+  const mf = tf.reduce((s, v) => s + v, 0) / tf.length, mi = ti.reduce((s, v) => s + v, 0) / ti.length;
+  return {tf, ti, mf, mi, rho: pearson(ranks(tf), ranks(ti)), open, blk, comp};
+}
+let CK = null;
+function drawCheck() {
+  $('ckr').innerHTML = [40, 60, 80, 100, 120, 160].map(r => `<button class="btn" data-r="${r}" aria-pressed="${r === ckR}">${fmt(r)}${FT()}</button>`).join('');
+  $('ci80').textContent = ckR === 80 ? tx('ci80') : '';
+  if (!PAN) return;
+  CK = ckStats(ckR);
+  const S = [[tx('st1'), fmt(CK.mf, 1) + '°'], [tx('st2'), fmt(CK.mi, 1) + '°'], [tx('st3'), fmt(CK.mi - CK.mf, 1) + '°'], [tx('st4'), fmt(CK.rho, 2)], [tx('st5'), fmt(100 * CK.blk / CK.open, 0) + '%']];
+  $('ckstats').innerHTML = S.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${esc(k)}</span></div>`).join('');
+  const groups = [[1, 'lgB'], [2, 'lgV'], [3, 'lgG'], [4, 'lgF']];
+  $('comp').innerHTML = groups.map(([g, k]) => { const v = CK.comp[g] / CK.blk; return `<div class="bar"><span><i class="sw" style="background:${gcol(g)}"></i>${esc(tx(k))}</span><span class="tr"><i style="width:${(v * 100).toFixed(1)}%;background:${gcol(g)}"></i></span><b>${fmt(100 * v, 0)}% <span class="lbl">(${fmt(CK.comp[g])})</span></b></div>`; }).join('');
+  $('compn').textContent = fill(tx('compN'), {n: fmt(CK.blk), m: fmt(CK.open), R: fmt(ckR)});
+  $('picks').innerHTML = Object.entries(tx('pk')).map(([k, v]) => `<button class="btn" data-k="${k}">${esc(v)}</button>`).join('');
+  drawScatter(); drawPlan();
+}
+function drawScatter() {
+  const h = $('scat'), svg = h.querySelector('svg'), Wd = h.clientWidth, H = h.clientHeight; if (!Wd || !CK) return;
+  const m = {l: 46, r: 12, t: 10, b: 42}, side = Math.min(Wd - m.l - m.r, H - m.t - m.b), ox = m.l + Math.max(0, (Wd - m.l - m.r - side) / 2), X = v => ox + v / 185 * side, Y = v => m.t + (1 - v / 185) * side;
+  if (!JIT) JIT = PAN.map((_, i) => [((i * 7919) % 101) / 101 - 0.5, ((i * 104729) % 97) / 97 - 0.5]);
+  let s = [0, 45, 90, 135, 180].map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${Y(0)}" y2="${Y(185)}" stroke="${css('--rule')}"/><line x1="${X(0)}" x2="${X(185)}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--rule')}"/><text x="${X(v)}" y="${Y(0) + 18}" text-anchor="middle">${loc(v)}</text><text x="${X(0) - 8}" y="${Y(v) + 4}" text-anchor="end">${loc(v)}</text>`).join('');
+  s += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(185)}" y2="${Y(185)}" stroke="${css('--ink2')}" stroke-dasharray="5 4"/>`;
+  s += `<text x="${X(185)}" y="${Y(0) + 36}" text-anchor="end">${esc(tx('axF'))}</text><text x="${X(0) + 6}" y="${Y(185) + 12}">${esc(tx('axI'))}</text>`;
+  const pts = PAN.map((p, i) => [X(CK.tf[i] + 2.2 * JIT[i][0]), Y(CK.ti[i] + 2.2 * JIT[i][1]), p]);
+  scMap = pts;
+  const ink = css('--ink'), bg = css('--bg');
+  s += pts.map(([x, y, p]) => p.c === 'a' ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${ink}" stroke="${bg}" stroke-width="1.5"/>` : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.6" fill="${bg}" stroke="${ink}" stroke-width="1.6"/>`).join('');
+  const sp = pts.find(q => q[2].k === selK); if (sp) s += `<circle cx="${sp[0]}" cy="${sp[1]}" r="9" fill="none" stroke="${css('--red')}" stroke-width="3"/>`;
+  svg.innerHTML = s;
+}
+function nearestPt(e) { const b = $('scat').getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top; let best = null, bd = 18 * 18; for (const q of scMap || []) { const d = (q[0] - px) ** 2 + (q[1] - py) ** 2; if (d < bd) { bd = d; best = q; } } return best; }
+$('scat').addEventListener('pointermove', e => {
+  const q = nearestPt(e), tip = $('stip'); if (!q) { tip.style.display = 'none'; return; }
+  const p = q[2], i = PAN.indexOf(p); tip.textContent = '';
+  const b1 = document.createElement('b'); b1.textContent = p.n || '–'; tip.append(b1, document.createElement('br'), `${tx(p.c === 'a' ? 'ave' : 'loc')}: ${fmt(CK.tf[i], 1)}° / ${fmt(CK.ti[i], 1)}°`);
+  tip.style.display = 'block'; tip.style.left = Math.min($('scat').clientWidth - tip.offsetWidth - 4, q[0] + 12) + 'px'; tip.style.top = Math.max(0, q[1] - 46) + 'px';
+});
+$('scat').addEventListener('pointerleave', () => { $('stip').style.display = 'none'; });
+$('scat').addEventListener('click', e => { const q = nearestPt(e); if (q) { selK = q[2].k; drawScatter(); drawPlan(); } });
+function drawPlan() {
+  const h = $('pplan'), svg = h.querySelector('svg'), Wd = h.clientWidth, H = h.clientHeight; if (!Wd || !PAN) return;
+  const p = PAN.find(q => q.k === selK) || PAN[0], i = PAN.indexOf(p), R = ckR;
+  const want = Math.round(Math.min(420, Wd / 2 + 34)); if (Math.abs(H - want) > 2) h.style.height = want + 'px';
+  const view = Math.max(R * 1.7, 170), s = Math.min((Wd - 16) / (2 * view), (want - 24) / view), cx = Wd / 2, cy = want - 12;
+  let g = `<path d="M ${cx - R * s} ${cy} A ${R * s} ${R * s} 0 0 1 ${cx + R * s} ${cy}" fill="none" stroke="${css('--ink')}" stroke-dasharray="5 4"/>`;
+  for (let k = 0; k < 73; k++) {
+    const a = PHI[k] * DEG, di = Math.min(p.i[k], view), df = p.f[k], open = p.i[k] >= R, col = open ? css('--red') : gcol(p.b[k]);
+    g += `<line x1="${cx}" y1="${cy}" x2="${(cx + di * s * Math.sin(a)).toFixed(1)}" y2="${(cy - di * s * Math.cos(a)).toFixed(1)}" stroke="${col}" stroke-width="${open ? 2 : 1.8}" stroke-linecap="round"/>`;
+    if (df <= view) g += `<circle cx="${(cx + df * s * Math.sin(a)).toFixed(1)}" cy="${(cy - df * s * Math.cos(a)).toFixed(1)}" r="2.3" fill="${css('--ink')}"/>`;
+  }
+  g += `<circle cx="${cx}" cy="${cy}" r="5" fill="${css('--ink')}"/><text class="halo" x="${cx + R * s + 6}" y="${cy - 8}">R = ${fmt(R)}${FT()}</text>`;
+  svg.innerHTML = g;
+  const info = $('selinfo'); info.textContent = fill(tx('selLine'), {n: p.n || '–', c: tx(p.c === 'a' ? 'ave' : 'loc'), y: loc(p.y), a: fmt(th2(p.f, R), 1), b: fmt(th2(p.i, R), 1)}) + ' ';
+  const a = document.createElement('a'); a.href = 'https://www.mapillary.com/app/?pKey=' + encodeURIComponent(p.id); a.target = '_blank'; a.rel = 'noopener'; a.textContent = tx('mly'); info.append(a);
+  $('pllg').innerHTML = [[css('--red'), 'lgOpen'], [css('--grey'), 'lgB'], [css('--violet'), 'lgV'], [css('--green'), 'lgG'], [css('--ochre'), 'lgF']].map(([c, k]) => `<span><i class="lk" style="border-color:${c}"></i>${esc(tx(k))}</span>`).join('') + `<span><i class="mk" style="background:${css('--ink')};width:6px;height:6px"></i>${esc(tx('lgFp'))}</span>`;
+}
+$('ckr').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ckR = +b.dataset.r; drawCheck(); } });
+$('picks').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !PAN) return; const k = b.dataset.k;
+  if (k === 'c') selK = '249_0_2'; else if (k === 'e') selK = '332_0_2';
+  else if (k === 'g') { let bi = 0; PAN.forEach((p, i) => { if (CK.tf[i] - CK.ti[i] > CK.tf[bi] - CK.ti[bi]) bi = i; }); selK = PAN[bi].k; }
+  else selK = PAN[Math.floor(Math.random() * PAN.length)].k;
+  drawScatter(); drawPlan();
+});
+const roSc = new ResizeObserver(() => { drawScatter(); drawPlan(); }); roSc.observe($('scat')); roSc.observe($('pplan'));
+$('ckstatus').textContent = tx('loading');
+fetch('data/panoramas.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(a => { PAN = a; ckState = 'ok'; $('ckstatus').textContent = ''; drawCheck(); })
+  .catch(() => { ckState = 'fail'; $('ckstatus').textContent = tx('loadFail'); });
+
+/* ================= crashes: Table A.2 ================= */
+const FOREST = [[30, 10, [0.931, 0.855, 1.014], [0.879, 0.780, 0.992]], [40, 14, [0.851, 0.757, 0.958], [0.847, 0.745, 0.962]], [60, 20, [0.812, 0.733, 0.899], [0.798, 0.711, 0.896]],
+  [80, 27, [0.805, 0.729, 0.890], [0.804, 0.730, 0.886]], [100, 34, [0.791, 0.716, 0.875], [0.787, 0.720, 0.859]], [120, 41, [0.791, 0.724, 0.864], [0.790, 0.726, 0.860]],
+  [160, 55, [0.778, 0.715, 0.848], [0.781, 0.718, 0.849]], [200, 68, [0.806, 0.743, 0.876], [0.796, 0.733, 0.865]], [240, 82, [0.839, 0.775, 0.909], [0.817, 0.754, 0.886]]];
+let fMap = null;
+function drawForest() {
+  const h = $('forest'), svg = h.querySelector('svg'), Wd = h.clientWidth, H = h.clientHeight; if (!Wd) return;
+  const m = {l: Wd < 420 ? 64 : 112, r: 14, t: 8, b: 40}, lo = 0.68, hi = 1.06, X = v => m.l + (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) * (Wd - m.l - m.r);
+  const rowH = (H - m.t - m.b) / FOREST.length, near = FOREST.reduce((b, r) => Math.abs(r[0] - P.R) < Math.abs(b[0] - P.R) ? r : b)[0];
+  let s = [0.7, 0.8, 0.9, 1.0].map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${H - m.b}" stroke="${v === 1 ? css('--ink2') : css('--rule')}" stroke-width="${v === 1 ? 1.5 : 1}"/><text x="${X(v)}" y="${H - m.b + 18}" text-anchor="middle">${fmt(v, 1)}</text>`).join('');
+  FOREST.forEach(([R, mph, a, b], i) => {
+    const yc = m.t + rowH * (i + 0.5);
+    if (R === 80) s += `<rect x="0" y="${yc - rowH / 2}" width="${Wd}" height="${rowH}" fill="${css('--red')}" opacity=".08"/>`;
+    if (R === near) s += `<rect x="1" y="${yc - rowH / 2 + 1}" width="${m.l - 6}" height="${rowH - 2}" rx="6" fill="none" stroke="${css('--blue')}" stroke-width="2"/>`;
+    s += `<text x="8" y="${yc + 4}" style="fill:${css('--ink')}">${fmt(R)}${FT()}</text>` + (Wd >= 420 ? `<text x="${m.l - 10}" y="${yc + 4}" text-anchor="end">${fmt(mph)} ${lang === 'fa' ? 'مایل' : 'mph'}</text>` : '');
+    for (const [v, dy, hollow] of [[a, -5, false], [b, 5, true]]) {
+      s += `<line x1="${X(v[1])}" x2="${X(v[2])}" y1="${yc + dy}" y2="${yc + dy}" stroke="${css('--ink')}" stroke-width="2"/>`;
+      s += hollow ? `<rect x="${X(v[0]) - 4.5}" y="${yc + dy - 4.5}" width="9" height="9" transform="rotate(45 ${X(v[0])} ${yc + dy})" fill="${css('--bg')}" stroke="${css('--ink')}" stroke-width="2"/>` : `<circle cx="${X(v[0])}" cy="${yc + dy}" r="5" fill="${css('--ink')}" stroke="${css('--bg')}" stroke-width="2"/>`;
+    }
+  });
+  s += `<text x="${Wd - m.r}" y="${H - 4}" text-anchor="end">${lang === 'fa' ? 'نسبت نرخ (مقیاس لگاریتمی)' : 'Rate ratio (log scale)'}</text>`;
+  svg.innerHTML = s; fMap = {m, rowH};
+  $('flg').innerHTML = `<span><i class="mk" style="background:${css('--ink')}"></i>${esc(tx('fl1'))}</span><span><i class="mk" style="border:2px solid ${css('--ink')};border-radius:1px;transform:rotate(45deg)"></i>${esc(tx('fl2'))}</span><span><i class="sw" style="background:${css('--red')};opacity:.3"></i>${esc(tx('fPre'))}</span><span><i class="sw" style="border:2px solid ${css('--blue')};background:none"></i>${esc(tx('fYour'))}</span>`;
+}
+$('forest').addEventListener('pointermove', e => {
+  if (!fMap) return; const b = $('forest').getBoundingClientRect(), y = e.clientY - b.top, i = Math.floor((y - fMap.m.t) / fMap.rowH), tip = $('ftip');
+  if (i < 0 || i >= FOREST.length) { tip.style.display = 'none'; return; }
+  const [R, mph, a, c] = FOREST[i], f3 = v => fmt(v, 3);
+  tip.innerHTML = `R = ${fmt(R)}${FT()} (${fmt(mph)} ${lang === 'fa' ? 'مایل بر ساعت' : 'mph'})<br><b>${f3(a[0])}</b> [${f3(a[1])}, ${f3(a[2])}] ${esc(tx('fl1'))}<br><b>${f3(c[0])}</b> [${f3(c[1])}, ${f3(c[2])}] ${esc(tx('fl2'))}`;
+  tip.style.display = 'block'; tip.style.left = Math.max(4, Math.min(b.width - tip.offsetWidth - 4, e.clientX - b.left + 14)) + 'px'; tip.style.top = Math.max(0, y - 70) + 'px';
+});
+$('forest').addEventListener('pointerleave', () => { $('ftip').style.display = 'none'; });
+const roF = new ResizeObserver(() => drawForest()); roF.observe($('forest'));
+
+/* ================= California table and sources ================= */
+function drawKey() {
+  const c = [css('--red'), css('--grey'), css('--violet'), css('--green'), css('--ochre')];
+  $('raykey').innerHTML = tx('rk').map((t, i) => `<span><i class="lk w" style="border-color:${c[i]}"></i>${esc(t)}</span>`).join('') + `<span>${esc(tx('rkNote'))}</span>`;
+}
+function drawCA() {
+  const th = tx('th');
+  $('dtab').innerHTML = `<thead><tr>${th.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${tx('rows').map(r => `<tr>${r.map((c, i) => `<td data-l="${esc(th[i])}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('srcs').innerHTML = tx('src').map((s, i) => `<li><a href="${SRC_URL[i]}" target="_blank" rel="noopener">${esc(s)}</a></li>`).join('');
+}
+
+/* ================= language ================= */
+function setLang(l) {
+  lang = l; document.documentElement.lang = l; document.body.dir = document.documentElement.dir = l === 'fa' ? 'rtl' : 'ltr';
+  $('lfa').setAttribute('aria-pressed', l === 'fa'); $('len').setAttribute('aria-pressed', l === 'en');
+  document.querySelectorAll('[data-i]').forEach(n => { const v = tx(n.dataset.i); if (typeof v === 'string') n.textContent = v; });
+  document.querySelectorAll('[data-h]').forEach(n => { n.innerHTML = tx(n.dataset.h); });
+  document.title = tx('t1');
+  $('drive').textContent = tx(driving ? 'stop' : 'drive');
+  drawCV(); drawCA(); drawKey(); drawCheck(); updateAll(false);
+  if ($('no3d')) $('no3d').textContent = tx('no3d');
+  $('ckstatus').textContent = ckState === 'loading' ? tx('loading') : ckState === 'fail' ? tx('loadFail') : '';
+}
+$('lfa').addEventListener('click', () => { setLang('fa'); history.replaceState(null, '', '#fa'); });
+$('len').addEventListener('click', () => { setLang('en'); history.replaceState(null, '', location.pathname + location.search); });
+
+const redraw = () => { drawProfile(); drawXsec(); drawCV(); drawKey(); drawCheck(); drawForest(); };
+new MutationObserver(redraw).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+
+/* ================= start ================= */
+buildCity(); updateSegment(); setView('3d');
+setLang(location.hash === '#fa' ? 'fa' : 'en');
+if (G) requestAnimationFrame(G.loop);
+document.fonts?.ready.then(() => { buildCity(); updateAll(false); });
+}
+</script>
+</body>
+</html>
